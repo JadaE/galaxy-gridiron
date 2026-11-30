@@ -5,6 +5,7 @@ import { useInsets, useBottomPad } from '../safe';
 import { View, Text, ScrollView, Pressable, Image, RefreshControl, useWindowDimensions, Platform, Modal, TextInput, Share, ActivityIndicator, KeyboardAvoidingView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Header, Card, T, useApp } from '../ui';
+import WeekStrip from '../WeekStrip';
 import { InfoButton } from './Info';
 import { C } from '../theme';
 import { PickChart, PctLines } from '../charts';
@@ -259,17 +260,13 @@ export default function Picks() {
 
           {view === 'week' && (
             <>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {Array.from({ length: REG_WEEKS }, (_, i) => i + 1).map(w => {
-                  const on = w === week, r = weekRecord(byWeek[w] || [], picks);
-                  return (
-                    <Pressable key={w} onPress={() => { setWeek(w); if (w >= curWeek) setMode('live'); }} style={{ borderRadius: 12, borderWidth: 1, borderColor: on ? C.mint : w === curWeek ? C.purple : C.border, backgroundColor: on ? C.mintSoft : C.card, paddingHorizontal: 11, paddingVertical: 6, alignItems: 'center', minWidth: 52 }}>
-                      <Text style={{ color: on ? C.mint : C.text, fontWeight: '800', fontSize: 12.5 }}>Wk {w}</Text>
-                      <Text style={{ color: C.dim, fontSize: 10 }}>{r.w + r.l ? recStr(r) : w === curWeek ? 'now' : w > curWeek ? '' : '–'}</Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
+              <WeekStrip
+                weeks={Array.from({ length: REG_WEEKS }, (_, i) => i + 1)}
+                selected={week}
+                current={curWeek}
+                onChange={w => { setWeek(w); if (w >= curWeek) setMode('live'); }}
+                subtitleFor={w => { const r = weekRecord(byWeek[w] || [], picks); return r.w + r.l ? recStr(r) : w === curWeek ? 'now' : w > curWeek ? '' : '–'; }}
+              />
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Big v={recStr(wr)} l={`WEEK ${week} W-L`} col={C.mint} />
                 <Big v={pctStr(wr)} l="WEEK WIN %" />
