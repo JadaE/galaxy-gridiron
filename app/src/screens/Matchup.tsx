@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, useWindowDimensions, ScrollView, Platform } from 'react-native';
-import { Screen, Card, PlayerRow, useApp, T, Chip, Head } from '../ui';
+import { View, Text, useWindowDimensions, Platform } from 'react-native';
+import { Screen, Card, PlayerRow, useApp, T, Head } from '../ui';
+import WeekStrip from '../WeekStrip';
 import { VersusBars, TugBar } from '../charts';
 import { C } from '../theme';
 import { matchupFor, posBreakdown, fmt, projOf, slotLabel, pname, famLabel, byeWeek } from '../model';
@@ -35,9 +36,13 @@ export default function Matchup() {
   const rows = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'].map(p => ({ label: p, a: pa[p] || 0, b: po[p] || 0 }));
   return (
     <Screen info="matchup" title={`Week ${week}`} subtitle={useProj ? 'Projected' : played ? (decided ? 'Final' : 'Live') : ''}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-        {weeks.map(w => <Chip key={w} label={`W${w}${w <= b.lastScored ? ' ✓' : ''}`} active={w === week} onPress={() => setWeek(w)} />)}
-      </ScrollView>
+      <WeekStrip
+        weeks={weeks}
+        selected={week}
+        current={b.week}
+        onChange={setWeek}
+        subtitleFor={w => (w <= b.lastScored ? '✓' : undefined)}
+      />
       {!b.isPast && (week === b.week || (Platform.OS === 'web' && typeof window !== 'undefined' && Number(new URLSearchParams(window.location.search).get('livewk')) === week)) ? <LiveCard week={week} /> : null}
       <Card accent={a >= o ? C.mint : C.magenta}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
