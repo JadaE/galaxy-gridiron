@@ -36,7 +36,7 @@ const PAGES: Record<InfoKey, { title: string; secs: Sec[] }> = {
   league: { title: 'League page', secs: [
     ['Standings', "Same as Sleeper's: wins, then points for."],
     ['Power ranking (all-play)', 'Your record if you had played every team every week. It measures how good your scores were, apart from schedule luck.'],
-    ['Path to the top 3', 'Odds from simulating the rest of the schedule with each team\'s current strength. A guide, not a guarantee.'],
+    ['Path to the top 3', 'Odds from simulating the rest of the schedule with each team\'s current strength. A guide, not a guarantee. If you can only tie for the last playoff spot and are far behind on points for, this area spells out the points you still need instead of just showing 0%.'],
   ] },
   waivers: { title: 'Waivers page', secs: [
     ['Best pickups for your team', 'Free agents ranked by how much they would add to YOUR lineup (expected points over the starter or bench player they would replace), not by general popularity.'],

@@ -12,6 +12,7 @@ const GROUP_COLOR: Record<GroupId, string> = {
   locked: C.mint,
   control: C.green,
   fight: C.gold,
+  miracle: C.orange,
   out: C.dim,
 };
 

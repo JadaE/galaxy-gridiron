@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   playoffByes, playoffRace, pairsFromMatchups, scheduleFromWeekFetches, finishLine, formatRecord,
   playoffUserStrings, GROUP_TITLES, PLAYOFF_COPY, PLAYOFF_INFO_SECS,
+  playoffOutlookLine, miracleLine, ELIMINATED_LINE, miracleThreshold,
   type RaceTeam, type RemainingGame, type RaceInput,
 } from '../src/playoffRace';
 import { defaultPickupsPane } from '../src/pickups';
@@ -61,9 +62,10 @@ function names(rids: number[], map: Record<number, string>) {
     assert.deepEqual(g('locked'), [5], 'Cedar locked: ' + names(g('locked'), n8));
     assert.deepEqual(g('control'), [1, 2, 6], 'control ' + names(g('control'), n8));
     const fight = r.groups.find(x => x.id === 'fight')!.rows;
-    assert.deepEqual(fight.map(x => x.rid).sort((a, b) => a - b), [3, 4, 7, 8]);
-    assert.equal(fight.find(x => x.rid === 8)!.pfOnly, true);
-    assert.equal(fight.filter(x => x.rid !== 8).every(x => !x.pfOnly), true);
+    assert.deepEqual(fight.map(x => x.rid).sort((a, b) => a - b), [3, 4, 7]);
+    assert.equal(r.byRid[8].group, 'miracle');
+    assert.equal(r.byRid[8].pfOnly, true);
+    assert.equal(fight.every(x => !x.pfOnly), true);
     assert.equal(r.groups.some(x => x.id === 'out'), false, 'nobody out');
     assert.equal(r.seed1.clinched, false);
     assert.deepEqual(r.seed1.rids.slice().sort((a, b) => a - b), [1, 2, 5, 6]);
@@ -335,6 +337,113 @@ function names(rids: number[], map: Record<number, string>) {
     assert.equal(safe.usedFallback, true);
     assert.equal(safe.usedEnum, false);
     assert.notEqual(safe.byRid[1].group, 'locked', '3 weeks left, chasers can still reach 11 wins');
+  });
+
+
+  // JC-330: Needs a miracle vs fighting vs out. Mock names/ids only (1000+).
+  const names12: Record<number, string> = {
+    1001: 'Kida', 1002: 'Micah', 1003: 'Cedar', 1004: 'Maple', 1005: 'Pine', 1006: 'Oak',
+    1007: 'Birch', 1008: 'Willow', 1009: 'Aspen', 1010: 'Spruce', 1011: 'Elm', 1012: 'Ash',
+  };
+  const teamsMiracle: RaceTeam[] = [
+    team(1003, 8, 4, 1700), team(1004, 8, 4, 1680),
+    team(1005, 7, 5, 1640), team(1006, 7, 5, 1620), team(1007, 7, 5, 1600),
+    team(1002, 6, 6, 1565.9),
+    team(1008, 5, 7, 1500), team(1009, 5, 7, 1480),
+    team(1001, 4, 8, 1420.9),
+    team(1010, 3, 9, 1300), team(1011, 2, 10, 1200), team(1012, 2, 10, 1100),
+  ];
+  const gamesMiracle: RemainingGame[] = [
+    { a: 1001, b: 1012 }, { a: 1002, b: 1011 }, { a: 1003, b: 1010 }, { a: 1004, b: 1009 }, { a: 1005, b: 1008 }, { a: 1006, b: 1007 },
+    { a: 1001, b: 1011 }, { a: 1002, b: 1012 }, { a: 1003, b: 1009 }, { a: 1004, b: 1010 }, { a: 1005, b: 1007 }, { a: 1006, b: 1008 },
+  ];
+  const inMiracle = (spots: number, pfKida = 1420.9): RaceInput => ({
+    teams: teamsMiracle.map(t => t.rid === 1001 ? { ...t, pf: pfKida } : { ...t }),
+    playoffTeams: spots, playoffStart: 15, lastScored: 12, week: 13, playoffSeedType: 0, games: gamesMiracle,
+  });
+  const nameOf = (rid: number) => names12[rid] || String(rid);
+
+  await t('Kida is Needs a miracle: can only tie for 6th and trails Micah by a large points-for gap', () => {
+    const r = playoffRace(inMiracle(6));
+    assert.equal(r.usedEnum, true);
+    assert.equal(r.byRid[1001].group, 'miracle', 'Kida should be in Needs a miracle');
+    assert.equal(r.byRid[1001].pfOnly, true);
+    assert.match(r.byRid[1001].finish, /on points/);
+    assert.equal(r.byRid[1008].group, 'fight', 'Willow can still get in on record (max 7 beats Micah\'s floor of 6)');
+    assert.equal(r.byRid[1008].pfOnly, false);
+    assert.equal(r.byRid[1010].group, 'out');
+    assert.equal(r.byRid[1011].group, 'out');
+    const line = playoffOutlookLine(r, inMiracle(6).teams, 6, 1001, nameOf);
+    assert.equal(line, miracleLine(6, 145, 'Micah'));
+    assert.equal(line, 'Can still tie for 6th on record, but needs ~145 more points than Micah to win the tiebreak.');
+    assert.equal(playoffOutlookLine(r, inMiracle(6).teams, 6, 1010, nameOf), ELIMINATED_LINE);
+    assert.equal(playoffOutlookLine(r, inMiracle(6).teams, 6, 1008, nameOf), null);
+    assert.ok(miracleThreshold(inMiracle(6).teams) < 145, '145 points should clear two weeks of weekly spread');
+    assert.equal(r.groups.find(g => g.id === 'miracle')!.title, GROUP_TITLES.miracle);
+  });
+
+  await t('a small points-for gap stays in Fighting for a spot even when the path is on points only', () => {
+    // 5 points behind Micah — under 2 weeks of the league weekly spread.
+    const input = inMiracle(6, 1560.9);
+    const r = playoffRace(input);
+    assert.equal(r.byRid[1001].group, 'fight');
+    assert.equal(r.byRid[1001].pfOnly, true);
+    assert.match(r.byRid[1001].finish, /on points/);
+    assert.equal(playoffOutlookLine(r, input.teams, 6, 1001, nameOf), null);
+    assert.ok(5 < miracleThreshold(input.teams));
+  });
+
+  await t('playoff spot count is taken from settings: 4 spots eliminates Kida, 6 spots is a miracle', () => {
+    const four = playoffRace(inMiracle(4));
+    const six = playoffRace(inMiracle(6));
+    assert.equal(four.byRid[1001].group, 'out');
+    assert.equal(playoffOutlookLine(four, inMiracle(4).teams, 4, 1001, nameOf), ELIMINATED_LINE);
+    assert.equal(six.byRid[1001].group, 'miracle');
+    const line = playoffOutlookLine(six, inMiracle(6).teams, 6, 1001, nameOf);
+    assert.match(line || '', /tie for 6th/);
+    assert.ok(!(line || '').includes('4th'));
+  });
+
+  const twoBlockerGames: RemainingGame[] = [
+    { a: 1001, b: 1011 }, { a: 1002, b: 1010 }, { a: 1003, b: 1009 }, { a: 1004, b: 1008 }, { a: 1005, b: 1013 }, { a: 1006, b: 1007 },
+    { a: 1001, b: 1010 }, { a: 1002, b: 1011 }, { a: 1003, b: 1008 }, { a: 1004, b: 1009 }, { a: 1005, b: 1007 }, { a: 1006, b: 1013 },
+  ];
+  const twoBlockers = (pfKida: number, pfHolly: number): { teams: RaceTeam[]; input: RaceInput; names: Record<number, string> } => {
+    const teams: RaceTeam[] = [
+      team(1003, 8, 4, 1700), team(1004, 8, 4, 1680),
+      team(1005, 7, 5, 1640), team(1006, 7, 5, 1620), team(1007, 7, 5, 1600),
+      team(1002, 6, 6, 1565.9),
+      team(1013, 6, 6, pfHolly), // same floor record as Micah
+      team(1001, 4, 8, pfKida),
+      team(1008, 3, 9, 1400), team(1009, 3, 9, 1380), team(1010, 2, 10, 1200), team(1011, 2, 10, 1100),
+    ];
+    return {
+      teams,
+      names: { ...names12, 1013: 'Holly' },
+      input: { teams, playoffTeams: 6, playoffStart: 15, lastScored: 12, week: 13, games: twoBlockerGames },
+    };
+  };
+
+  await t('when two teams are tied on record, the outlook names the farthest points-for team still required', () => {
+    // Catching only Micah (1565.9) still loses to Holly (1570); the line must name Holly (~149).
+    const { teams, input, names } = twoBlockers(1420.9, 1570);
+    const r = playoffRace(input);
+    assert.equal(r.byRid[1001].group, 'miracle');
+    const line = playoffOutlookLine(r, teams, 6, 1001, rid => names[rid] || String(rid));
+    assert.equal(line, 'Can still tie for 6th on record, but needs ~149 more points than Holly to win the tiebreak.');
+    assert.ok(!(line || '').includes('Micah'), 'catching only the closer team is not enough');
+  });
+
+  await t('a close gap to Micah is still a miracle when the farther blocker (Holly) is out of reach', () => {
+    // 5 points behind Micah (under the ~2-week spread) but ~239 behind Holly.
+    const { teams, input, names } = twoBlockers(1560.9, 1800);
+    const r = playoffRace(input);
+    assert.equal(r.byRid[1001].group, 'miracle');
+    assert.equal(r.byRid[1001].pfOnly, true);
+    const line = playoffOutlookLine(r, teams, 6, 1001, rid => names[rid] || String(rid));
+    assert.equal(line, 'Can still tie for 6th on record, but needs ~239 more points than Holly to win the tiebreak.');
+    assert.ok(!(line || '').includes('Micah'));
+    assert.ok(5 < miracleThreshold(teams) && 239 > miracleThreshold(teams));
   });
 
   await t('no jargon in labels, finish lines, or info copy', () => {
