@@ -65,8 +65,14 @@ export default function PlayoffPath() {
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={{ color: C.text, fontWeight: '800', fontSize: 15 }}>Chance to finish top 3</Text>
           <Text style={T.sub}>Now {ordinal(r.rank)} · {r.gamesBack ? `${r.gamesBack} game${r.gamesBack > 1 ? 's' : ''} back of 3rd` : 'in the top 3 by wins'}</Text>
-          <Text style={T.sub}>Playoffs (top {b.playoffTeams}): <Text style={{ color: C.mint, fontWeight: '700' }}>{pc(r.pPlayoffs)}</Text> · Expected final record ~{fmt(r.expWins, 1)} wins</Text>
-          {outlook ? <Text style={[T.sub, { color: C.orange, fontWeight: '700' }]}>{outlook}</Text> : null}
+          {outlook ? (
+            <>
+              <Text style={T.sub}>Playoffs (top {b.playoffTeams}) · Expected final record ~{fmt(r.expWins, 1)} wins</Text>
+              <Text style={[T.sub, { color: C.orange, fontWeight: '700' }]}>{outlook}</Text>
+            </>
+          ) : (
+            <Text style={T.sub}>Playoffs (top {b.playoffTeams}): <Text style={{ color: C.mint, fontWeight: '700' }}>{pc(r.pPlayoffs)}</Text> · Expected final record ~{fmt(r.expWins, 1)} wins</Text>
+          )}
           <Text style={T.sub}>Likely finish: {ordinal(r.rankLo)}–{ordinal(r.rankHi)} (most likely {ordinal(r.rankMed)})</Text>
         </View>
       </View>

@@ -160,7 +160,7 @@ export function miracleThreshold(teams: RaceTeam[]): number {
 }
 
 export type TiebreakNeed = {
-  /** Points-for still needed vs the closest team this club must outscore. */
+  /** Points-for still needed vs the farthest team this club must still outscore. */
   gap: number;
   beatRid: number;
   /** Best seed this team can still tie for (1-based), using other teams' floor wins. */
@@ -180,9 +180,10 @@ export function miracleLine(bestSpot: number, gap: number, teamName: string): st
 
 /**
  * Among teams whose floor wins still tie or beat `rid`'s ceiling, find the
- * closest team (lowest points-for still ahead) that `rid` must outscore
+ * farthest team (highest points-for still required) that `rid` must outscore
  * to claim one of the remaining playoff spots, and the best seed it can
- * still tie for.
+ * still tie for. Catching only a closer blocker is not enough when more
+ * than one same-record team still sits ahead.
  */
 export function tiebreakNeed(
   teams: RaceTeam[],
@@ -211,7 +212,8 @@ export function tiebreakNeed(
   const ahead = tieBlockers.filter(t => t.pf >= me.pf).sort((a, b) => a.pf - b.pf || a.rid - b.rid);
   const mustPass = Math.max(0, ahead.length - (remaining - 1));
   if (mustPass <= 0) return { gap: 0, beatRid: ahead[0]?.rid ?? tieBlockers[0]?.rid ?? rid, bestSpot };
-  const beat = ahead[0];
+  // ahead is closest-first; the threshold team is the farthest one still required.
+  const beat = ahead[mustPass - 1];
   return { gap: beat.pf - me.pf, beatRid: beat.rid, bestSpot };
 }
 

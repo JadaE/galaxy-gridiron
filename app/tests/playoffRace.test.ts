@@ -404,26 +404,46 @@ function names(rids: number[], map: Record<number, string>) {
     assert.ok(!(line || '').includes('4th'));
   });
 
-  await t('when two teams are tied on record, the outlook names the closer points-for team', () => {
+  const twoBlockerGames: RemainingGame[] = [
+    { a: 1001, b: 1011 }, { a: 1002, b: 1010 }, { a: 1003, b: 1009 }, { a: 1004, b: 1008 }, { a: 1005, b: 1013 }, { a: 1006, b: 1007 },
+    { a: 1001, b: 1010 }, { a: 1002, b: 1011 }, { a: 1003, b: 1008 }, { a: 1004, b: 1009 }, { a: 1005, b: 1007 }, { a: 1006, b: 1013 },
+  ];
+  const twoBlockers = (pfKida: number, pfHolly: number): { teams: RaceTeam[]; input: RaceInput; names: Record<number, string> } => {
     const teams: RaceTeam[] = [
       team(1003, 8, 4, 1700), team(1004, 8, 4, 1680),
       team(1005, 7, 5, 1640), team(1006, 7, 5, 1620), team(1007, 7, 5, 1600),
       team(1002, 6, 6, 1565.9),
-      team(1013, 6, 6, 1570), // same floor record as Micah, slightly more PF
-      team(1001, 4, 8, 1420.9),
+      team(1013, 6, 6, pfHolly), // same floor record as Micah
+      team(1001, 4, 8, pfKida),
       team(1008, 3, 9, 1400), team(1009, 3, 9, 1380), team(1010, 2, 10, 1200), team(1011, 2, 10, 1100),
     ];
-    const games: RemainingGame[] = [
-      { a: 1001, b: 1011 }, { a: 1002, b: 1010 }, { a: 1003, b: 1009 }, { a: 1004, b: 1008 }, { a: 1005, b: 1013 }, { a: 1006, b: 1007 },
-      { a: 1001, b: 1010 }, { a: 1002, b: 1011 }, { a: 1003, b: 1008 }, { a: 1004, b: 1009 }, { a: 1005, b: 1007 }, { a: 1006, b: 1013 },
-    ];
-    const names = { ...names12, 1013: 'Holly' };
-    const input: RaceInput = { teams, playoffTeams: 6, playoffStart: 15, lastScored: 12, week: 13, games };
+    return {
+      teams,
+      names: { ...names12, 1013: 'Holly' },
+      input: { teams, playoffTeams: 6, playoffStart: 15, lastScored: 12, week: 13, games: twoBlockerGames },
+    };
+  };
+
+  await t('when two teams are tied on record, the outlook names the farthest points-for team still required', () => {
+    // Catching only Micah (1565.9) still loses to Holly (1570); the line must name Holly (~149).
+    const { teams, input, names } = twoBlockers(1420.9, 1570);
     const r = playoffRace(input);
     assert.equal(r.byRid[1001].group, 'miracle');
     const line = playoffOutlookLine(r, teams, 6, 1001, rid => names[rid] || String(rid));
-    assert.equal(line, 'Can still tie for 6th on record, but needs ~145 more points than Micah to win the tiebreak.');
-    assert.ok(!(line || '').includes('Holly'), 'should name the closer points-for team, not Holly');
+    assert.equal(line, 'Can still tie for 6th on record, but needs ~149 more points than Holly to win the tiebreak.');
+    assert.ok(!(line || '').includes('Micah'), 'catching only the closer team is not enough');
+  });
+
+  await t('a close gap to Micah is still a miracle when the farther blocker (Holly) is out of reach', () => {
+    // 5 points behind Micah (under the ~2-week spread) but ~239 behind Holly.
+    const { teams, input, names } = twoBlockers(1560.9, 1800);
+    const r = playoffRace(input);
+    assert.equal(r.byRid[1001].group, 'miracle');
+    assert.equal(r.byRid[1001].pfOnly, true);
+    const line = playoffOutlookLine(r, teams, 6, 1001, rid => names[rid] || String(rid));
+    assert.equal(line, 'Can still tie for 6th on record, but needs ~239 more points than Holly to win the tiebreak.');
+    assert.ok(!(line || '').includes('Micah'));
+    assert.ok(5 < miracleThreshold(teams) && 239 > miracleThreshold(teams));
   });
 
   await t('no jargon in labels, finish lines, or info copy', () => {
