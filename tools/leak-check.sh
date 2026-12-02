@@ -11,7 +11,7 @@
 # must be a valid JSON object: missing, empty, null, or a non-object fails closed (exit 2). Secret-bearing keys
 # are never taken from example placeholders. Only the allow-list of non-secret keys (feedbackEnabled, siteSlug,
 # publicUpdatePath, publicWebPath) may be inherited from app/config.example.json (or LEAK_EXAMPLE_CONFIG) when
-# missing on local. A missing feedbackEnabled therefore inherits example (true in the store/public build);
+# missing on local. A missing feedbackEnabled therefore inherits example (false in the store/public build);
 # an explicit local true or false is respected. Other secret checks are unchanged.
 # Usage: bash tools/leak-check.sh apk <file.apk> [config.json]
 #        bash tools/leak-check.sh pwa <build-dir>  [config.json]
