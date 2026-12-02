@@ -30,7 +30,7 @@ export type RaceInput = {
   weeksLeft?: number;
 };
 
-export type GroupId = 'locked' | 'control' | 'fight' | 'out';
+export type GroupId = 'locked' | 'control' | 'fight' | 'miracle' | 'out';
 
 export type RaceRow = {
   rid: number;
@@ -67,6 +67,7 @@ export const GROUP_TITLES: Record<GroupId, string> = {
   locked: 'Locked in',
   control: 'In control',
   fight: 'Fighting for a spot',
+  miracle: 'Needs a miracle',
   out: 'Out',
 };
 
@@ -90,7 +91,8 @@ export const PLAYOFF_INFO_SECS: [string, string][] = [
   ['Bye', 'Shown only when this league gives first-round byes. These teams can still get one, or have already locked one.'],
   ['Locked in', 'These teams have already locked a playoff spot, no matter how the rest of the season goes.'],
   ['In control', 'These teams will lock a playoff spot if they win their remaining games, no matter what anyone else does.'],
-  ['Fighting for a spot', 'These teams can still make the playoffs, but they need some help or a strong finish. "On points" means they only get in if points-for breaks their way.'],
+  ['Fighting for a spot', 'These teams can still make the playoffs, but they need some help or a strong finish. Some can still get in on record. If the line says "on points," they only get in if points-for breaks their way, and the points gap is still close enough to catch.'],
+  ['Needs a miracle', "These teams can still make the playoffs only by tying the last playoff spot on record and winning the points-for tiebreak, and they are far behind on points — more than two weeks of the league's usual scoring gap (how far each team's points-per-game sits from the league average). \"On points\" on their finish line means the same thing."],
   ['Out', 'These teams can no longer make the playoffs.'],
   ['The bar', "The solid part is the team's current wins, and the faded part is what they can still add. The dashed line is the number of wins that locks a playoff spot — once the solid bar crosses it, they're locked in."],
 ];
@@ -113,6 +115,135 @@ export function finishLine(wins: number, losses: number, ties: number, left: num
   const hi = formatRecord(wins + left, losses, ties);
   if (left <= 0 || lo === hi) return pfOnly ? `Finished ${lo} on points` : `Finished ${lo}`;
   return `Can finish ${lo} to ${hi}${pfOnly ? ' on points' : ''}`;
+}
+
+/**
+ * Miracle-tier rule (JC-330):
+ * A still-alive team that is not locked in and not in control belongs in
+ * "Needs a miracle" when both:
+ *   1. It cannot get in on record alone (the existing pfOnly flag): its
+ *      best possible win total can at most tie the last playoff seed's
+ *      worst-case wins, so the only path in is winning the points-for
+ *      tiebreak the league uses.
+ *   2. Its current points-for trails the closest team it still has to
+ *      outscore by more than MIRACLE_GAP_WEEKS (2) times the league's
+ *      average weekly scoring spread — the mean absolute deviation of
+ *      each team's points-per-game from the league average.
+ * Teams that can still finish strictly ahead on record, or that are only
+ * a small points-for gap from the tiebreak, stay in "Fighting for a spot".
+ * Teams that cannot reach a playoff slot even by winning out and taking
+ * every tiebreak stay in "Out".
+ */
+export const MIRACLE_GAP_WEEKS = 2;
+
+export const ELIMINATED_LINE = 'This team can no longer make the playoffs.';
+
+export function gamesPlayed(t: RaceTeam): number {
+  return (t.wins || 0) + (t.losses || 0) + (t.ties || 0);
+}
+
+/** Mean absolute deviation of each team's points-per-game from the league average. */
+export function leagueWeeklySpread(teams: RaceTeam[]): number {
+  const ppg: number[] = [];
+  for (const t of teams) {
+    const g = gamesPlayed(t);
+    if (g > 0) ppg.push(t.pf / g);
+  }
+  if (!ppg.length) return 0;
+  const avg = ppg.reduce((s, x) => s + x, 0) / ppg.length;
+  return ppg.reduce((s, x) => s + Math.abs(x - avg), 0) / ppg.length;
+}
+
+/** Points-for deficit that counts as a miracle. */
+export function miracleThreshold(teams: RaceTeam[]): number {
+  return MIRACLE_GAP_WEEKS * leagueWeeklySpread(teams);
+}
+
+export type TiebreakNeed = {
+  /** Points-for still needed vs the farthest team this club must still outscore. */
+  gap: number;
+  beatRid: number;
+  /** Best seed this team can still tie for (1-based), using other teams' floor wins. */
+  bestSpot: number;
+};
+
+function nth(n: number): string {
+  const v = n % 100;
+  const suf = v >= 11 && v <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] || 'th';
+  return `${n}${suf}`;
+}
+
+export function miracleLine(bestSpot: number, gap: number, teamName: string): string {
+  const name = teamName || 'that team';
+  return `Can still tie for ${nth(bestSpot)} on record, but needs ~${Math.round(gap)} more points than ${name} to win the tiebreak.`;
+}
+
+/**
+ * Among teams whose floor wins still tie or beat `rid`'s ceiling, find the
+ * farthest team (highest points-for still required) that `rid` must outscore
+ * to claim one of the remaining playoff spots, and the best seed it can
+ * still tie for. Catching only a closer blocker is not enough when more
+ * than one same-record team still sits ahead.
+ */
+export function tiebreakNeed(
+  teams: RaceTeam[],
+  bounds: { rid: number; minWins: number; maxWins: number }[],
+  playoffTeams: number,
+  rid: number,
+): TiebreakNeed | null {
+  const spots = Math.max(0, Math.floor(Number(playoffTeams) || 0));
+  if (spots <= 0) return null;
+  const me = teams.find(t => t.rid === rid);
+  const mine = bounds.find(b => b.rid === rid);
+  if (!me || !mine) return null;
+  const byRid = new Map(teams.map(t => [t.rid, t]));
+  let alwaysAhead = 0;
+  const tieBlockers: RaceTeam[] = [];
+  for (const b of bounds) {
+    if (b.rid === rid) continue;
+    const t = byRid.get(b.rid);
+    if (!t) continue;
+    if (b.minWins > mine.maxWins) alwaysAhead++;
+    else if (b.minWins >= mine.maxWins) tieBlockers.push(t);
+  }
+  const remaining = spots - alwaysAhead;
+  if (remaining <= 0) return null;
+  const bestSpot = Math.min(spots, alwaysAhead + 1);
+  const ahead = tieBlockers.filter(t => t.pf >= me.pf).sort((a, b) => a.pf - b.pf || a.rid - b.rid);
+  const mustPass = Math.max(0, ahead.length - (remaining - 1));
+  if (mustPass <= 0) return { gap: 0, beatRid: ahead[0]?.rid ?? tieBlockers[0]?.rid ?? rid, bestSpot };
+  // ahead is closest-first; the threshold team is the farthest one still required.
+  const beat = ahead[mustPass - 1];
+  return { gap: beat.pf - me.pf, beatRid: beat.rid, bestSpot };
+}
+
+export function isMiracleTier(
+  teams: RaceTeam[],
+  bounds: { rid: number; minWins: number; maxWins: number }[],
+  playoffTeams: number,
+  rid: number,
+  pfOnly: boolean,
+): boolean {
+  if (!pfOnly) return false;
+  const need = tiebreakNeed(teams, bounds, playoffTeams, rid);
+  if (!need) return false;
+  return need.gap > miracleThreshold(teams);
+}
+
+export function playoffOutlookLine(
+  result: RaceResult,
+  teams: RaceTeam[],
+  playoffTeams: number,
+  rid: number,
+  nameOf: (rid: number) => string,
+): string | null {
+  const row = result.byRid[rid];
+  if (!row) return null;
+  if (row.group === 'out') return ELIMINATED_LINE;
+  if (row.group !== 'miracle') return null;
+  const need = tiebreakNeed(teams, result.rows, playoffTeams, rid);
+  if (!need || need.gap <= 0) return 'Can still make the playoffs only if the points-for tiebreak goes their way.';
+  return miracleLine(need.bestSpot, need.gap, nameOf(need.beatRid));
 }
 
 export function pairsFromMatchups(weeks: Record<number, any[]> | null | undefined): RemainingGame[] {
@@ -609,17 +740,22 @@ export function playoffRace(input: RaceInput): RaceResult {
     usedFallback = true;
   }
 
+  const bounds = computed.flags.map((fl, j) => ({
+    rid: input.teams[j].rid, minWins: fl.minW, maxWins: fl.maxW,
+  }));
   const rows: RaceRow[] = input.teams.map((t, i) => {
     const f = computed.flags[i];
     let group: GroupId;
     if (!f.alive) group = 'out';
     else if (f.locked) group = 'locked';
     else if (f.control) group = 'control';
+    else if (isMiracleTier(input.teams, bounds, playoffTeams, t.rid, !!f.pfOnly)) group = 'miracle';
     else group = 'fight';
     const left = f.maxW - t.wins;
+    const showPf = !!f.pfOnly && (group === 'fight' || group === 'miracle');
     return {
-      rid: t.rid, group, pfOnly: !!f.pfOnly && group === 'fight',
-      finish: finishLine(t.wins, t.losses, t.ties || 0, left, !!f.pfOnly && group === 'fight'),
+      rid: t.rid, group, pfOnly: showPf,
+      finish: finishLine(t.wins, t.losses, t.ties || 0, left, showPf),
       wins: t.wins, losses: t.losses, ties: t.ties || 0,
       minWins: f.minW, maxWins: f.maxW,
       clinch1: f.clinch1, alive1: f.alive1,
@@ -635,7 +771,7 @@ export function playoffRace(input: RaceInput): RaceResult {
   const byRid: Record<number, RaceRow> = {};
   for (const r of rows) byRid[r.rid] = r;
 
-  const groupOrder: GroupId[] = ['locked', 'control', 'fight', 'out'];
+  const groupOrder: GroupId[] = ['locked', 'control', 'fight', 'miracle', 'out'];
   const groups = groupOrder
     .map(id => ({ id, title: GROUP_TITLES[id], rows: rows.filter(r => r.group === id) }))
     .filter(g => g.rows.length > 0);
@@ -674,6 +810,8 @@ export function playoffUserStrings(r?: RaceResult): string[] {
     finishLine(8, 3, 0, 4, false),
     finishLine(2, 9, 0, 4, true),
     finishLine(9, 2, 0, 0, false),
+    ELIMINATED_LINE,
+    miracleLine(6, 145, 'Micah'),
   ];
   if (r) for (const row of r.rows) out.push(row.finish);
   return out;

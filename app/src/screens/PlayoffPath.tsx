@@ -5,6 +5,7 @@ import { Bars, Ring } from '../charts';
 import { C } from '../theme';
 import { sleeper, DAY } from '../api';
 import { playoffPath } from '../playoff';
+import { playoffRace, pairsFromMatchups, playoffOutlookLine, type RaceTeam } from '../playoffRace';
 import { pickups } from '../pickups';
 import { tradeIdeas } from '../trades';
 import { fmt, ordinal, pname, ros, famLabel } from '../model';
@@ -31,6 +32,27 @@ export default function PlayoffPath() {
     const alertGain = (() => { const cur = b.me.starters.reduce((s, id) => s + (id && id !== '0' && !/IR|Out|NA/.test(b.players[id]?.i || '') ? ros(b, id) : 0), 0); return 0; })();
     return { base, moves: moves.sort((x, y) => y.p - x.p), alertGain };
   }, [future, tags]);
+  const outlook = useMemo(() => {
+    if (!future) return null;
+    const teams: RaceTeam[] = b.teams.map(t => ({
+      rid: t.rid, wins: t.wins, losses: t.losses, ties: t.ties || 0, pf: t.pf, division: t.division,
+    }));
+    const lastReg = Math.max(1, (Number(b.playoffStart) || 16) - 1);
+    const weeksLeft = Math.max(0, lastReg - (Number(b.lastScored) || 0));
+    const playoffTeams = Number(b.playoffTeams || b.league.settings?.playoff_teams || 0);
+    const race = playoffRace({
+      teams,
+      playoffTeams,
+      playoffStart: b.playoffStart,
+      lastScored: b.lastScored,
+      week: b.week,
+      playoffSeedType: Number(b.league.settings?.playoff_seed_type || 0),
+      games: pairsFromMatchups(future),
+      weeksLeft,
+    });
+    const nameOf = (rid: number) => b.byRid[rid]?.name || b.byRid[rid]?.display || 'that team';
+    return playoffOutlookLine(race, teams, playoffTeams, b.me.rid, nameOf);
+  }, [future, b]);
   if (b.isPast || last < first) return null;
   if (!res) return <Card title="Path to the top 3" emoji="🛤️"><Text style={T.sub}>Running 2,000 season simulations…</Text></Card>;
   const r = res.base;
@@ -43,7 +65,14 @@ export default function PlayoffPath() {
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={{ color: C.text, fontWeight: '800', fontSize: 15 }}>Chance to finish top 3</Text>
           <Text style={T.sub}>Now {ordinal(r.rank)} · {r.gamesBack ? `${r.gamesBack} game${r.gamesBack > 1 ? 's' : ''} back of 3rd` : 'in the top 3 by wins'}</Text>
-          <Text style={T.sub}>Playoffs (top {b.playoffTeams}): <Text style={{ color: C.mint, fontWeight: '700' }}>{pc(r.pPlayoffs)}</Text> · Expected final record ~{fmt(r.expWins, 1)} wins</Text>
+          {outlook ? (
+            <>
+              <Text style={T.sub}>Playoffs (top {b.playoffTeams}) · Expected final record ~{fmt(r.expWins, 1)} wins</Text>
+              <Text style={[T.sub, { color: C.orange, fontWeight: '700' }]}>{outlook}</Text>
+            </>
+          ) : (
+            <Text style={T.sub}>Playoffs (top {b.playoffTeams}): <Text style={{ color: C.mint, fontWeight: '700' }}>{pc(r.pPlayoffs)}</Text> · Expected final record ~{fmt(r.expWins, 1)} wins</Text>
+          )}
           <Text style={T.sub}>Likely finish: {ordinal(r.rankLo)}–{ordinal(r.rankHi)} (most likely {ordinal(r.rankMed)})</Text>
         </View>
       </View>
