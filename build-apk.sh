@@ -6,6 +6,22 @@ export PATH=$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH
 ROOT=$(cd "$(dirname "$0")" && pwd); CFG=$ROOT/app/config.local.json
 [ -f "$CFG" ] || { echo "missing app/config.local.json (copy app/config.example.json and fill it in)" >&2; exit 1; }
 cfg() { jq -r "$1" "$CFG"; }
+# Release-only script (assembleRelease). Debug/dev builds do not use this
+# script and are unchanged. Fail loudly if keystorePath is missing; do not
+# fall back to a default keystore, and do not print the path or password.
+ks_path=$(cfg .keystorePath 2>/dev/null || true)
+if [ -z "$ks_path" ] || [ "$ks_path" = "null" ] || [ -z "${ks_path//[[:space:]]}" ]; then
+  echo "error: missing keystorePath in app/config.local.json (required for a release build)" >&2
+  exit 1
+fi
+export GG_KEYSTORE=$ROOT/$ks_path
+unset ks_path
+export GG_KEYPASS=$(cfg .keystorePassword)
+# Test hook: skip gradle/sign after the keystorePath check.
+if [ "${GG_BUILD_APK_STUB:-}" = "1" ]; then
+  echo "keystorePath check passed"
+  exit 0
+fi
 APP=$ROOT/app
 cd $APP
 # version guard: app.json and src/version.ts must agree
@@ -40,8 +56,6 @@ s=s[:j]+"signingConfig signingConfigs.release"+s[j+len("signingConfig signingCon
 open(p,'w').write(s)
 PY
 fi
-export GG_KEYSTORE=$ROOT/$(cfg .keystorePath 2>/dev/null | grep -v "^null$" || true); [ "$GG_KEYSTORE" = "$ROOT/" ] && GG_KEYSTORE=$ROOT/keys/galaxy-gridiron.keystore
-export GG_KEYPASS=$(cfg .keystorePassword)
 cd android
 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" --max-workers=4 --no-daemon
 OUT=app/build/outputs/apk/release/app-release.apk
