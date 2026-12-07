@@ -6,14 +6,16 @@ import { VersusBars, TugBar } from '../charts';
 import { C } from '../theme';
 import { matchupFor, posBreakdown, fmt, projOf, slotLabel, pname, famLabel, byeWeek } from '../model';
 import { LiveGame, loadLiveGames, matchupFinal, resultLine, shortResult } from '../live';
+import { initialMatchupWeek } from '../matchupWeek';
 import ReportCard from './ReportCard';
 import LiveCard from './Live';
 
-export default function Matchup() {
+export default function Matchup({ requestedWeek }: { requestedWeek?: number | null } = {}) {
   const { b } = useApp();
   const { width } = useWindowDimensions();
   const cw = width - 28 - 28;
-  const [week, setWeek] = useState(() => (Platform.OS === 'web' && typeof window !== 'undefined' && Number(new URLSearchParams(window.location.search).get('week'))) || b.week);
+  const urlWeek = Platform.OS === 'web' && typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('week')) : null;
+  const [week, setWeek] = useState(() => initialMatchupWeek(requestedWeek, urlWeek, b.week));
   const m = matchupFor(b, week);
   // v0.0.9: a week Sleeper hasn't scored yet is only decided when every starter's game on both sides is final
   const scored = b.isPast || week <= b.lastScored;
