@@ -30,6 +30,7 @@ import { loadWeek, nflNow } from './src/picks/espn';
 import { getSecret } from './src/ai/secure';
 import { startPickSync } from './src/picks/retry';
 import { applyChip, loadChipState } from './src/tags/store';
+import { consumeMatchupWeekRequest, matchupWeekRequest } from './src/matchupWeek';
 import { flushTags } from './src/tags/sync';
 import { restoreTagsOnStart, restoreTagsMessage, saveAndQueueTag, uploadLocalTags } from './src/tags/restore';
 
@@ -80,6 +81,8 @@ function Main() {
   const [b, setB] = useState<Bundle | null>(null);
   const [tab, setTab] = useState(startTab());
   const [pickupsReq, setPickupsReq] = useState<PickupsPane | 'default' | null>(startPane());
+  const [matchupWeekReq, setMatchupWeekReq] = useState<number | null>(null);
+  const [matchupEpoch, setMatchupEpoch] = useState(0);
   const [player, setPlayer] = useState<string | null>(qp('player'));
   const [leagueModal, setLeagueModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -217,10 +220,11 @@ function Main() {
 
   const ctx = {
     b, refreshing, refresh, leagues, openPlayer: setPlayer, openLeagues: () => setLeagueModal(true),
-    go: (next: string) => {
+    go: (next: string, week?: number) => {
       if (next === 'Waivers') { setPickupsReq('waivers'); setTab('Pickups'); return; }
       if (next === 'Trades') { setPickupsReq('trades'); setTab('Pickups'); return; }
       if (next === 'Playoff run' || next === 'PlayoffRun') { setTab('Playoff'); return; }
+      if (next === 'Matchup') setMatchupWeekReq(matchupWeekRequest(week));
       setTab(next);
     },
     ask: (q: string) => { setPending(q); setChatOpen(true); },
@@ -232,7 +236,7 @@ function Main() {
     openTutorial: () => { setSettings(null); setTutorial(0); },
     tab,
     update, dismissUpdate: () => { if (update) dismiss(update.versionCode); setUpdate(null); }, checkUpdate,
-    selectLeague: async (lid: string) => { setPickupsReq('default'); setRefreshing(true); try { await openLeague(lid, userId); } catch (e) {} setRefreshing(false); },
+    selectLeague: async (lid: string) => { setPickupsReq('default'); setMatchupWeekReq(consumeMatchupWeekRequest()); setRefreshing(true); try { await openLeague(lid, userId); } catch (e) {} setRefreshing(false); },
   };
   return (
     <AppCtx.Provider value={ctx}>
@@ -240,7 +244,7 @@ function Main() {
         <StatusBar style="light" />
         <View style={{ flex: 1 }}>
           {tab === 'Team' && <Home />}
-          {tab === 'Matchup' && <Matchup key={b.league.league_id} />}
+          {tab === 'Matchup' && <Matchup key={`${b.league.league_id}-${matchupEpoch}`} requestedWeek={matchupWeekReq} onRequestedWeekApplied={() => setMatchupWeekReq(consumeMatchupWeekRequest())} />}
           {tab === 'League' && <League />}
           {tab === 'Pickups' && <Pickups key={b.league.league_id} requested={pickupsReq} />}
           {tab === 'Playoff' && <PlayoffRun key={b.league.league_id} />}
@@ -250,7 +254,7 @@ function Main() {
           {TABS.map(t => {
             const on = tab === t.k;
             return (
-              <Pressable key={t.k} onPress={() => { if (t.k === 'Pickups') setPickupsReq('default'); setTab(t.k); }} style={{ flex: 1, alignItems: 'center', paddingVertical: 2 }}>
+              <Pressable key={t.k} onPress={() => { if (t.k === 'Pickups') setPickupsReq('default'); if (t.k === 'Matchup') { setMatchupWeekReq(consumeMatchupWeekRequest()); if (tab === 'Matchup') setMatchupEpoch(e => e + 1); } setTab(t.k); }} style={{ flex: 1, alignItems: 'center', paddingVertical: 2 }}>
                 <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 14, backgroundColor: on ? C.mintSoft : 'transparent' }}>
                   <Text style={{ fontSize: 18, opacity: on ? 1 : 0.55 }}>{t.icon}</Text>
                 </View>

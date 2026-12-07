@@ -6,28 +6,41 @@ import { VersusBars, TugBar } from '../charts';
 import { C } from '../theme';
 import { matchupFor, posBreakdown, fmt, projOf, slotLabel, pname, famLabel, byeWeek } from '../model';
 import { LiveGame, loadLiveGames, matchupFinal, resultLine, shortResult } from '../live';
+import { initialMatchupWeek, shouldPollLiveGames } from '../matchupWeek';
 import ReportCard from './ReportCard';
 import LiveCard from './Live';
 
-export default function Matchup() {
+export default function Matchup({ requestedWeek, onRequestedWeekApplied }: { requestedWeek?: number | null; onRequestedWeekApplied?: () => void } = {}) {
   const { b } = useApp();
   const { width } = useWindowDimensions();
   const cw = width - 28 - 28;
-  const [week, setWeek] = useState(() => (Platform.OS === 'web' && typeof window !== 'undefined' && Number(new URLSearchParams(window.location.search).get('week'))) || b.week);
+  const urlWeek = Platform.OS === 'web' && typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('week') : null;
+  const [week, setWeek] = useState(() => initialMatchupWeek(requestedWeek, urlWeek, b.week, b.lastScored));
+  useEffect(() => { if (requestedWeek != null) onRequestedWeekApplied?.(); }, [requestedWeek, onRequestedWeekApplied]);
   const m = matchupFor(b, week);
   // v0.0.9: a week Sleeper hasn't scored yet is only decided when every starter's game on both sides is final
   const scored = b.isPast || week <= b.lastScored;
   const [games, setGames] = useState<Record<string, LiveGame> | null>(null);
+  const hasMatchup = !!m;
   useEffect(() => {
-    if (scored) return;
+    if (!shouldPollLiveGames({ hasMatchup, week, currentWeek: b.week, scored })) return;
     let on = true;
     const go = () => loadLiveGames(b.season, week, false).then(g => { if (on) setGames(g); }).catch(() => {});
     go(); const iv = setInterval(go, 25_000);
     return () => { on = false; clearInterval(iv); };
-  }, [week, b.loadedAt, scored]);
+  }, [hasMatchup, week, b.week, b.loadedAt, scored]);
   const played = !!m && (m.me.points > 0 || (m.opp?.points ?? 0) > 0);
   const weeks = Array.from({ length: b.isPast ? b.lastScored : b.week }, (_, i) => i + 1);
-  if (!m) return <Screen info="matchup" title="Matchup"><Card><Text style={T.body}>No matchup found for week {week}.</Text></Card></Screen>;
+  const strip = (
+        <WeekStrip
+          weeks={weeks}
+          selected={week}
+          current={b.week}
+          onChange={setWeek}
+          subtitleFor={w => (w <= b.lastScored ? '✓' : undefined)}
+        />
+  );
+  if (!m) return <Screen info="matchup" title={`Week ${week}`}>{strip}<Card><Text style={T.body}>No matchup found for week {week}.</Text></Card></Screen>;
   const useProj = !played && !b.isPast;
   const teamOf = (id: string) => b.players[id]?.t;
   const decided = scored || matchupFinal([...m.me.starters, ...(m.opp?.starters || [])].map(id => ({ id, g: games?.[teamOf(id) || ''], team: teamOf(id), bye: !!teamOf(id) && byeWeek(b, id) === week })), games);
@@ -36,13 +49,7 @@ export default function Matchup() {
   const rows = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'].map(p => ({ label: p, a: pa[p] || 0, b: po[p] || 0 }));
   return (
     <Screen info="matchup" title={`Week ${week}`} subtitle={useProj ? 'Projected' : played ? (decided ? 'Final' : 'Live') : ''}>
-      <WeekStrip
-        weeks={weeks}
-        selected={week}
-        current={b.week}
-        onChange={setWeek}
-        subtitleFor={w => (w <= b.lastScored ? '✓' : undefined)}
-      />
+      {strip}
       {!b.isPast && (week === b.week || (Platform.OS === 'web' && typeof window !== 'undefined' && Number(new URLSearchParams(window.location.search).get('livewk')) === week)) ? <LiveCard week={week} /> : null}
       <Card accent={a >= o ? C.mint : C.magenta}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
