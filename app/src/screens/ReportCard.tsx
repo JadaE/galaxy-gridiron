@@ -21,7 +21,7 @@ export function GradeTeaser({ week }: { week: number }) {
   const { r } = useReport(week);
   if (!r) return null;
   return (
-    <Pressable onPress={() => go('Matchup')}>
+    <Pressable onPress={() => go('Matchup', week)} accessibilityLabel={`Week ${week} report card`}>
       <Card accent={gColor(r)}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <View style={{ width: 58, height: 58, borderRadius: 14, borderWidth: 2, borderColor: gColor(r), alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: gColor(r), fontSize: 26, fontWeight: '900' }}>{r.grade}</Text></View>

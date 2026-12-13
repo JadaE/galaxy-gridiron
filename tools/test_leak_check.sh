@@ -161,7 +161,7 @@ else
   t 'secret key missing from local does not inherit the placeholder' false
 fi
 
-echo 'committed example stays placeholders-only, and its flag is false (store/public build)'
+echo 'committed example stays placeholders-only, and its flag is false'
 t 'config.example.json feedbackEnabled is false' \
   bash -c 'test "$(jq -r .feedbackEnabled "$0/app/config.example.json")" = false' "$ROOT"
 t 'config.example.json still uses placeholders' \

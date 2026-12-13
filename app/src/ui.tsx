@@ -9,7 +9,7 @@ import { Bundle, pname, ppos } from './model';
 import { headshot } from './api';
 import { InfoButton, InfoKey } from './screens/Info';
 
-export type Ctx = { b: Bundle; refreshing: boolean; refresh: () => void; openPlayer: (id: string) => void; openLeagues: () => void; go: (tab: string) => void; ask: (q: string) => void; leagues: any[]; selectLeague: (id: string) => void; tags: Record<string, 'never' | 'high'>; setTag: (id: string, t: 'never' | 'high' | null) => void; openChat: (q?: string) => void; openSettings: (section?: string) => void; update: import('./update').UpdateInfo | null; dismissUpdate: () => void; checkUpdate: () => void; me: { user_id: string; username: string; display_name?: string; avatar?: string }; openVideos: () => void; openTutorial: () => void; tab: string };
+export type Ctx = { b: Bundle; refreshing: boolean; refresh: () => void; openPlayer: (id: string) => void; openLeagues: () => void; go: (tab: string, week?: number) => void; ask: (q: string) => void; leagues: any[]; selectLeague: (id: string) => void; tags: Record<string, 'never' | 'high'>; setTag: (id: string, t: 'never' | 'high' | null) => void; openChat: (q?: string) => void; openSettings: (section?: string) => void; update: import('./update').UpdateInfo | null; dismissUpdate: () => void; checkUpdate: () => void; me: { user_id: string; username: string; display_name?: string; avatar?: string }; openVideos: () => void; openTutorial: () => void; tab: string };
 export const AppCtx = createContext<Ctx>(null as any);
 export const useApp = () => useContext(AppCtx);
 
