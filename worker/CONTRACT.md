@@ -53,7 +53,7 @@ Errors: `{ error, message }`. Cap, daily-limit and upstream errors also include 
 | 400 / 413 | `bad_request` | validation failed (message says why) |
 | 429 | `cap_reached` | `monthSpendUsd >= monthCapUsd`. Checked **before** any upstream call |
 | 429 | `daily_limit` | `dailyCount >= dailyLimit`. Checked **before** any upstream call |
-| 502 | `upstream` | provider error or unreachable; not charged; the daily slot and reserved cost are released. Message tells "prepaid balance/spend limit used up" apart from "busy" |
+| 502 | `upstream` | provider error, unreachable, or no answer within 25 s (aborted); not charged; the daily slot and reserved cost are released. Message tells "prepaid balance/spend limit used up" apart from "busy". The provider's own code is never echoed: `reason` is one of `quota`, `rate_limited`, `auth`, `model`, `too_long`, `bad_request`, `server`, `other` |
 | 503 | `not_configured` | AI key secret missing, or model var set to a model with no price on file |
 | 503 | `unavailable` | the D1 cap store is missing or down. Fail closed: no upstream call, no KV fallback for caps. Rules chat still works. |
 
@@ -69,6 +69,13 @@ App UX: fall back to the Rules chat on any error. Show `cap_reached` and `daily_
 Headers: `Authorization: Bearer <deviceToken>`
 200: `{ "monthSpendUsd": number, "monthCapUsd": number, "dailyCount": number, "dailyLimit": number }`
 401: `unpaired`.
+
+## Owner only: GET /devices and POST /devices/revoke (JC-418)
+Headers: `Authorization: Bearer <OWNER_KEY>` (a Worker secret, at least 32 random characters, set with `wrangler secret put OWNER_KEY`; never the pairing code, never in the app). Unset or shorter = both routes answer 503 `not_configured`. A wrong key is 403 `forbidden`; 5 wrong keys per IP per hour then 429 `rate_limited`. Not meant for browsers (CORS allows only GET/POST/OPTIONS from the app's own origin, and the app never sends this key).
+- `GET /devices` -> `{ "devices": [{ "id": "<16 hex>", "deviceName": string, "createdAt": string }] }`. The id is the start of the stored token hash, never the token.
+- `POST /devices/revoke` with `{ "id": "<16 hex>" }` -> `{ "revoked": 1 }` (404 if no match). That phone's token stops working right away; it can pair again only with the pairing code.
+- `POST /devices/revoke` with `{ "all": true }` -> `{ "revoked": n }`: the "wipe all devices" switch. Pair the phones you still use again afterwards (and change PAIRING_CODE first if it leaked).
+There is no DELETE route, so the CORS preflight no longer lists DELETE.
 
 ## GET /
 Health check: `{ "ok": true, "service": "galaxy-gridiron-ai", "readOnly": true }`. Lets the app check the URL when the owner enters it.
