@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { handle, safeEqual, localParts, corsOrigins, type Env } from "../src/index";
+import worker, { handle, safeEqual, localParts, corsOrigins, upstreamReason, UPSTREAM_REASONS, LIMITS, type Env } from "../src/index";
 import { costUsd, readUsage } from "../src/pricing";
 import { FakeD1 } from "./fakeD1";
 import { _resetSchemaCache } from "../src/caps";
@@ -9,6 +9,7 @@ class MemKV {
   puts = 0;
   async get(k: string) { return this.store.has(k) ? this.store.get(k)! : null; }
   async put(k: string, v: string) { this.puts++; this.store.set(k, v); }
+  async delete(k: string) { this.store.delete(k); }
   async list({ prefix = "" }: { prefix?: string } = {}) {
     return { keys: [...this.store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true };
   }
@@ -289,5 +290,126 @@ describe("wrangler.toml (JC-40 D1 binding)", () => {
     expect(code).toMatch(/\[\[d1_databases\]\][^\[]*database_id = "PASTE-D1-DATABASE-ID-HERE"/);
     expect(code).not.toMatch(/account_id/);
     expect(txt).not.toMatch(/or let `wrangler deploy`\s+auto-provision/);
+  });
+});
+
+// ---------- JC-418 hardening ----------
+const OWNER = "owner-key-for-tests-only-0123456789abcdef";
+function ownerReq(method: string, path: string, body?: unknown, key = OWNER, ip = "5.6.7.8") {
+  return req(method, path, body, key, ip);
+}
+
+describe("JC-418 owner device revoke / wipe", () => {
+  beforeEach(() => { env.OWNER_KEY = OWNER; });
+
+  it("owner routes are off when OWNER_KEY is unset or too short", async () => {
+    delete env.OWNER_KEY;
+    expect((await handle(ownerReq("GET", "/devices"), env, NOW)).status).toBe(503);
+    env.OWNER_KEY = "short";
+    expect((await handle(ownerReq("GET", "/devices"), env, NOW)).status).toBe(503);
+  });
+
+  it("rejects device tokens, the pairing code and missing keys (403), then rate-limits the IP", async () => {
+    const tok = await pairDevice();
+    expect((await handle(ownerReq("GET", "/devices", undefined, tok), env, NOW)).status).toBe(403);
+    expect((await handle(ownerReq("POST", "/devices/revoke", { all: true }, "galaxy-42-tacos"), env, NOW)).status).toBe(403);
+    expect((await handle(req("GET", "/devices", undefined, undefined, "5.6.7.8"), env, NOW)).status).toBe(403);
+    for (let i = 0; i < 2; i++) await handle(ownerReq("GET", "/devices", undefined, "nope"), env, NOW);
+    const r = await handle(ownerReq("GET", "/devices"), env, NOW); // right key, but this IP is locked out for the hour
+    expect(r.status).toBe(429);
+    expect([...kv.store.keys()].filter((k) => k.startsWith("device:"))).toHaveLength(1); // nothing revoked
+  });
+
+  it("lists devices by short id without exposing tokens, revokes one, and the revoked token stops working", async () => {
+    const a = await pairDevice("Pixel A");
+    const b = await pairDevice("Pixel B");
+    const lr = await handle(ownerReq("GET", "/devices"), env, NOW);
+    expect(lr.status).toBe(200);
+    const list = ((await lr.json()) as any).devices as { id: string; deviceName: string }[];
+    expect(list).toHaveLength(2);
+    expect(JSON.stringify(list)).not.toContain(a);
+    for (const d of list) expect(d.id).toMatch(/^[0-9a-f]{16}$/);
+    const idA = list.find((d) => d.deviceName === "Pixel A")!.id;
+    const rr = await handle(ownerReq("POST", "/devices/revoke", { id: idA }), env, NOW);
+    expect(rr.status).toBe(200);
+    expect(await rr.json()).toEqual({ revoked: 1 });
+    expect((await handle(req("GET", "/usage", undefined, a), env, NOW)).status).toBe(401);
+    expect((await handle(req("GET", "/usage", undefined, b), env, NOW)).status).toBe(200);
+    expect((await handle(ownerReq("POST", "/devices/revoke", { id: idA }), env, NOW)).status).toBe(404);
+  });
+
+  it("20 concurrent wrong keys: at most 5 reach the key check (403), the rest are 429", async () => {
+    const rs = await Promise.all(Array.from({ length: 20 }, () => handle(ownerReq("GET", "/devices", undefined, "wrong-key"), env, NOW)));
+    const codes = rs.map((r) => r.status);
+    expect(codes.filter((c) => c === 403).length).toBeLessThanOrEqual(5);
+    expect(codes.filter((c) => c === 429).length).toBeGreaterThanOrEqual(15);
+    expect(codes.filter((c) => c !== 403 && c !== 429)).toEqual([]);
+  });
+
+  it("wipe-all switch removes every paired device", async () => {
+    const a = await pairDevice("A"); const b = await pairDevice("B");
+    const r = await handle(ownerReq("POST", "/devices/revoke", { all: true }), env, NOW);
+    expect(await r.json()).toEqual({ revoked: 2 });
+    for (const t of [a, b]) expect((await handle(req("GET", "/usage", undefined, t), env, NOW)).status).toBe(401);
+    expect(await pairDevice("C")).toMatch(/^gg_/); // pairing still works afterwards
+  });
+
+  it("rejects malformed revoke bodies", async () => {
+    for (const body of [{}, { id: "xyz" }, { id: "ABCDEF0123456789" }, { all: "true" }, { all: true, id: "0123456789abcdef" }]) {
+      expect((await handle(ownerReq("POST", "/devices/revoke", body), env, NOW)).status).toBe(400);
+    }
+  });
+});
+
+describe("JC-418 upstream error mapping", () => {
+  it("never echoes the provider's code/type; maps it to a fixed list", async () => {
+    const tok = await pairDevice();
+    upstream.mockImplementation(async () => new Response(JSON.stringify({ error: { code: "weird_<script>_code", type: "x" } }), { status: 400 }));
+    const r = await handle(req("POST", "/chat", chatBody(), tok), env, NOW);
+    expect(r.status).toBe(502);
+    const b = (await r.json()) as any;
+    expect(b.message).not.toContain("weird");
+    expect(UPSTREAM_REASONS).toContain(b.reason);
+    expect(b.message).toContain("(bad_request)");
+  });
+  it("maps known codes", () => {
+    expect(upstreamReason(429, "insufficient_quota")).toBe("quota");
+    expect(upstreamReason(400, "credit_balance_exhausted")).toBe("quota");
+    expect(upstreamReason(429, "rate_limit_exceeded")).toBe("rate_limited");
+    expect(upstreamReason(401, "invalid_api_key")).toBe("auth");
+    expect(upstreamReason(404, "model_not_found")).toBe("model");
+    expect(upstreamReason(400, "context_length_exceeded")).toBe("too_long");
+    expect(upstreamReason(503, undefined)).toBe("server");
+    expect(upstreamReason(418, { toString: () => "insufficient_quota" })).toBe("other");
+  });
+});
+
+describe("JC-418 upstream timeout", () => {
+  it("aborts a hung provider call, returns upstream, and releases the daily slot", async () => {
+    const tok = await pairDevice();
+    const saved = LIMITS.upstreamTimeoutMs;
+    LIMITS.upstreamTimeoutMs = 30;
+    try {
+      upstream.mockImplementation((_u: string, init: RequestInit) => new Promise((_res, rej) => {
+        init.signal!.addEventListener("abort", () => rej(init.signal!.reason));
+      }));
+      const r = await handle(req("POST", "/chat", chatBody(), tok), env, NOW);
+      expect(r.status).toBe(502);
+      const b = (await r.json()) as any;
+      expect(b.error).toBe("upstream");
+      expect(b.dailyCount).toBe(0);
+      expect((upstream.mock.calls[0][1] as RequestInit).signal).toBeInstanceOf(AbortSignal);
+    } finally { LIMITS.upstreamTimeoutMs = saved; }
+  });
+});
+
+describe("JC-418 CORS preflight", () => {
+  it("no longer allows DELETE", async () => {
+    env.ALLOWED_ORIGINS = "https://app.example";
+    const r = await worker.fetch(new Request("https://gg.example.workers.dev/chat", { method: "OPTIONS", headers: { origin: "https://app.example" } }), env);
+    expect(r.status).toBe(204);
+    const m = r.headers.get("access-control-allow-methods")!;
+    expect(m).not.toContain("DELETE");
+    expect(m).toContain("POST");
   });
 });

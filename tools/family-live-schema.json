@@ -1,10 +1,34 @@
 {
-  "comment": "Name-free field overlay for the family live Site Data collection. Applied by tools/leaderboard.py manifest to the live collection only. Do not put collection names, passwords, hashes, or keys in this file. season, week and picks stay in the schema so existing pick records still validate, but they are no longer required so typ:tags records can omit them. Do not pad tag writes with dummy season, week or empty picks: shipped v0.0.12 and v0.0.14 clients do not check typ, and a padded empty-picks record could look like a complete week.",
+  "comment": "Name-free field overlay for the family live Site Data collection. Applied by tools/leaderboard.py manifest to the live collection only. Do not put collection names, passwords, hashes, or keys in this file. season, week and picks stay in the schema so existing pick records still validate, but they are no longer required so typ:tags records can omit them. Do not pad tag writes with dummy season, week or empty picks: shipped v0.0.12 and v0.0.14 clients do not check typ, and a padded empty-picks record could look like a complete week. JC-418 (P3-4): cap_fields adds a size cap to the existing picks and bf objects (maxLength = longest compact JSON allowed; a full 16-game week is about 300 characters). here.now documents size caps for object fields; confirm it accepts maxLength on an object with a manifest dry run before the next manifest publish.",
   "add_fields": {
-    "typ": { "type": "string", "maxLength": 16, "trim": true },
-    "tags": { "type": "object" },
-    "league": { "type": "string", "maxLength": 24, "trim": true },
-    "at": { "type": "object" }
+    "typ": {
+      "type": "string",
+      "maxLength": 16,
+      "trim": true
+    },
+    "tags": {
+      "type": "object"
+    },
+    "league": {
+      "type": "string",
+      "maxLength": 24,
+      "trim": true
+    },
+    "at": {
+      "type": "object"
+    }
   },
-  "make_optional": ["season", "week", "picks"]
+  "make_optional": [
+    "season",
+    "week",
+    "picks"
+  ],
+  "cap_fields": {
+    "picks": {
+      "maxLength": 2000
+    },
+    "bf": {
+      "maxLength": 2000
+    }
+  }
 }

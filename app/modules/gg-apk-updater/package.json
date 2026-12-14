@@ -1,0 +1,7 @@
+{
+  "name": "gg-apk-updater",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JC-418: local Expo module. Downloads the update APK into the app cache, hashes it on disk, reads its signing certs, and hands it to the system installer. No network calls except the one download URL the app passes in.",
+  "main": "index.ts"
+}

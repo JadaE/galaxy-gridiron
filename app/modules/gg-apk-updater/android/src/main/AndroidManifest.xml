@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- JC-418: shares ONLY <cache>/gg-updates/ with the system installer (read-only grant per intent). -->
+    <provider
+      android:name="expo.modules.ggapkupdater.GgApkFileProvider"
+      android:authorities="${applicationId}.ggapkupdater"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/gg_apk_updater_paths" />
+    </provider>
+  </application>
+</manifest>

@@ -19,6 +19,13 @@ if ! bash /workspace/releases/tools/release-gate.sh galaxy-gridiron "$VERSION" "
   exit 1
 fi
 
+# JC-418 (P2-2): every staged update channel must carry the sha256 of the APK it points to, and it must match this APK.
+# Stage the channels with tools/stage_update_channel.sh (no manual version.json edits).
+if ! bash "$ROOT/tools/check_update_channel.sh" "$APK"; then
+  echo "Update channel check FAILED for v$VERSION; nothing published." >&2
+  exit 1
+fi
+
 SLUG="$(jq -r '.siteSlug // empty' "$CFG")"
 SITE="$(jq -r '.publishSiteDir // empty' "$CFG")"
 [ -n "$SITE" ] || SITE="$ROOT/publish-site"

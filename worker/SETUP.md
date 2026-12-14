@@ -83,4 +83,4 @@ One account covers both AI tiers: **Budget** (`gpt-6-luna`) and **Better** (`gpt
 - **Stop all AI spending right away:** go to platform.openai.com/api-keys and click **Revoke** on `galaxy-gridiron`. The app falls back to Rules.
 - **Remove everything:** in the same terminal folder, run `npx wrangler delete`. Or go to dash.cloudflare.com → **Workers & Pages** → `galaxy-gridiron-ai` → **Settings** → **Delete**.
 - **Change the limits:** ask Howdy. You edit two numbers and run `npx wrangler deploy` again.
-- **Lost phone:** the most it could spend is the same $5/month cap. To cut it off, revoke the key as above, create a new key, and run step 14's first command again. Howdy can also remove that phone's pairing.
+- **Lost phone:** the most it could spend is the same $5/month cap. To cut it off, revoke the key as above, create a new key, and run step 14's first command again. Or remove just that phone: with the owner key (a Worker secret, `wrangler secret put OWNER_KEY`), `GET /devices` lists paired phones by short id and `POST /devices/revoke` with `{"id":"<id>"}` drops one, or `{"all":true}` drops every phone. See CONTRACT.md.

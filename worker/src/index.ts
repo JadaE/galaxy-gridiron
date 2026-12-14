@@ -9,6 +9,9 @@ export interface Env {
   // Secrets (set ONLY with `wrangler secret put`):
   OPENAI_API_KEY?: string;
   PAIRING_CODE?: string;
+  // JC-418: owner-only key for the device list/revoke routes (at least 32 random characters). Set ONLY with
+  // `wrangler secret put OWNER_KEY`. Never the same value as PAIRING_CODE. Unset = the owner routes are off.
+  OWNER_KEY?: string;
   // Comma-separated browser origins allowed by CORS (the iPhone web app's site), e.g. https://<slug>.here.now.
   // Set with `wrangler secret put ALLOWED_ORIGINS`. Not in the repo.
   ALLOWED_ORIGINS?: string;
@@ -33,7 +36,8 @@ type ErrorCode =
   | "device_limit"
   | "not_configured"
   | "unavailable"
-  | "not_found";
+  | "not_found"
+  | "forbidden";
 
 export const LIMITS = {
   maxBodyBytes: 64 * 1024,
@@ -44,6 +48,9 @@ export const LIMITS = {
   maxDeviceNameChars: 40,
   pairFailsPerIpPerHour: 5,
   pairFailsGlobalPerDay: 20,
+  ownerFailsPerIpPerHour: 5,
+  minOwnerKeyChars: 32,
+  upstreamTimeoutMs: 25_000, // JC-418: abort a hung provider call; the catch releases the reservation
 };
 
 export const TIER_SETTINGS: Record<Tier, { defaultModel: string; maxOutputTokens: number; effort: string }> = {
@@ -205,6 +212,100 @@ async function pair(req: Request, env: Env, now: Date): Promise<Response> {
   return json({ deviceToken: token });
 }
 
+// ---------- JC-418: owner-only device list / revoke / wipe ----------
+// SL round 1: the attempt counter lives in D1 and is reserved in ONE atomic statement before the key is compared, so
+// concurrent requests can't all pass a read-then-write check. Every owner request counts (right or wrong key).
+let ownerTableReady = new WeakSet<object>();
+async function reserveOwnerAttempt(db: D1Database, k: string, at: number): Promise<number> {
+  if (!ownerTableReady.has(db)) {
+    await db.prepare("CREATE TABLE IF NOT EXISTS owner_attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, at INTEGER NOT NULL)").run();
+    ownerTableReady.add(db);
+  }
+  const row = await db.prepare(
+    "INSERT INTO owner_attempts (k, n, at) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = n + 1, at = ?2 RETURNING n",
+  ).bind(k, at).first<{ n: number }>();
+  const n = Number(row?.n);
+  if (!Number.isFinite(n)) throw new Error("owner attempt not counted");
+  return n;
+}
+
+async function authOwner(req: Request, env: Env, now: Date): Promise<true | Response> {
+  const key = (env.OWNER_KEY || "").trim();
+  if (key.length < LIMITS.minOwnerKeyChars) return err("not_configured", "Owner key isn't set on the server.", 503);
+  const p = localParts(now, cfg(env).tz);
+  const ip = req.headers.get("cf-connecting-ip") || "unknown";
+  const k = `owner:${await sha256Hex(ip)}:${p.hour}`;
+  if (!env.GG_DB) return err("unavailable", "Owner routes are unavailable right now.", 503);
+  let n: number;
+  try { n = await reserveOwnerAttempt(env.GG_DB, k, now.getTime()); } catch { return err("unavailable", "Owner routes are unavailable right now.", 503); }
+  if (n > LIMITS.ownerFailsPerIpPerHour) return err("rate_limited", "Too many owner requests. Try again later.", 429);
+  const m = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") || "");
+  if (!m || m[1].length > 200 || !(await safeEqual(m[1], key))) return err("forbidden", "Owner key required.", 403);
+  return true;
+}
+
+async function listDeviceKeys(env: Env): Promise<string[]> {
+  const out: string[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < 50; i++) {
+    const page: any = await env.GG_KV.list({ prefix: "device:", cursor });
+    for (const k of page.keys) out.push(k.name);
+    if (page.list_complete || !page.cursor) break;
+    cursor = page.cursor;
+  }
+  return out;
+}
+
+/** Device id shown to the owner = first 16 hex of the stored token hash (never the token itself). */
+const deviceId = (key: string) => key.slice("device:".length, "device:".length + 16);
+
+async function listDevices(req: Request, env: Env, now: Date): Promise<Response> {
+  const a = await authOwner(req, env, now);
+  if (a !== true) return a;
+  const devices = [];
+  for (const k of await listDeviceKeys(env)) {
+    let rec: any = {};
+    try { rec = JSON.parse((await env.GG_KV.get(k)) || "{}"); } catch {}
+    devices.push({ id: deviceId(k), deviceName: String(rec.deviceName ?? "device").slice(0, LIMITS.maxDeviceNameChars), createdAt: String(rec.createdAt ?? "") });
+  }
+  return json({ devices });
+}
+
+/** Body {id: "<16 hex>"} revokes one device; {all: true} is the "wipe all devices" switch. */
+async function revokeDevices(req: Request, env: Env, now: Date): Promise<Response> {
+  const a = await authOwner(req, env, now);
+  if (a !== true) return a;
+  const body = await readJson(req);
+  if (body instanceof Response) return body;
+  const keys = await listDeviceKeys(env);
+  if (body.all === true && body.id === undefined) {
+    await Promise.all(keys.map((k) => env.GG_KV.delete(k)));
+    return json({ revoked: keys.length });
+  }
+  if (typeof body.id !== "string" || !/^[0-9a-f]{16}$/.test(body.id) || body.all !== undefined) {
+    return err("bad_request", "Send {id} (16 hex from GET /devices) or {all: true}.", 400);
+  }
+  const hits = keys.filter((k) => deviceId(k) === body.id);
+  if (hits.length !== 1) return err("not_found", "No device with that id.", 404);
+  await env.GG_KV.delete(hits[0]);
+  return json({ revoked: 1 });
+}
+
+/** JC-418: the provider's own error code/type is never echoed; it maps to this fixed list. */
+export const UPSTREAM_REASONS = ["quota", "rate_limited", "auth", "model", "too_long", "bad_request", "server", "other"] as const;
+export type UpstreamReason = (typeof UPSTREAM_REASONS)[number];
+export function upstreamReason(status: number, code: unknown): UpstreamReason {
+  const c = typeof code === "string" ? code.toLowerCase() : "";
+  if (/credit_balance|insufficient_quota|spend_limit|billing/.test(c)) return "quota";
+  if (status === 429 || /rate_limit/.test(c)) return "rate_limited";
+  if (status === 401 || status === 403 || /api_key|auth|permission/.test(c)) return "auth";
+  if (/model_not_found|model/.test(c)) return "model";
+  if (/context_length|too_long|max_tokens/.test(c)) return "too_long";
+  if (status >= 500) return "server";
+  if (status === 400 || /invalid_request/.test(c)) return "bad_request";
+  return "other";
+}
+
 function validateChat(body: any): { tier: Tier; messages: { role: "user" | "assistant"; content: string }[]; context: object } | string {
   if (body.tier !== "budget" && body.tier !== "better") return "tier must be 'budget' or 'better'.";
   const msgs = body.messages;
@@ -305,18 +406,19 @@ async function chat(req: Request, env: Env, now: Date): Promise<Response> {
       method: "POST",
       headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(LIMITS.upstreamTimeoutMs),
     });
     data = await res.json().catch(() => null);
     if (!res.ok) {
       const after = await released();
-      const code = data?.error?.code || data?.error?.type || `http_${res.status}`;
+      const reason = upstreamReason(res.status, data?.error?.code || data?.error?.type);
       const friendly =
-        /credit_balance|insufficient_quota|spend_limit|billing/i.test(String(code))
+        reason === "quota"
           ? "The AI provider says the prepaid balance or spend limit is used up."
-          : res.status === 429
+          : reason === "rate_limited"
             ? "The AI provider is busy. Try again in a minute."
             : "The AI provider returned an error.";
-      return json({ error: "upstream", message: `${friendly} (${code})`, ...after }, 502);
+      return json({ error: "upstream", message: `${friendly} (${reason})`, reason, ...after }, 502);
     }
   } catch {
     return json({ error: "upstream", message: "Couldn't reach the AI provider.", ...(await released()) }, 502);
@@ -360,6 +462,8 @@ export async function handle(req: Request, env: Env, now = new Date()): Promise<
     if (req.method === "POST" && pathname === "/pair") return await pair(req, env, now);
     if (req.method === "POST" && pathname === "/chat") return await chat(req, env, now);
     if (req.method === "GET" && pathname === "/usage") return await usage(req, env, now);
+    if (req.method === "GET" && pathname === "/devices") return await listDevices(req, env, now);
+    if (req.method === "POST" && pathname === "/devices/revoke") return await revokeDevices(req, env, now);
     if (req.method === "GET" && pathname === "/") return json({ ok: true, service: "galaxy-gridiron-ai", readOnly: true });
     return err("not_found", "Not found.", 404);
   } catch {
@@ -385,7 +489,7 @@ export default {
     const o = req.headers.get("origin");
     if (req.method === "OPTIONS") {
       if (!o || !corsOrigins(env).has(o)) return new Response(null, { status: 403 });
-      return new Response(null, { status: 204, headers: { "access-control-allow-origin": o, "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-allow-headers": "authorization, content-type", "access-control-max-age": "86400", vary: "origin" } });
+      return new Response(null, { status: 204, headers: { "access-control-allow-origin": o, "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "authorization, content-type", "access-control-max-age": "86400", vary: "origin" } });
     }
     return withCors(req, await handle(req, env), env);
   },

@@ -88,6 +88,10 @@ def apply_live_tag_schema(coll):
             f = dict(fields[k]); f.pop('required', None); fields[k] = f
     for k, spec in (tmpl.get('add_fields') or {}).items():
         fields[k] = json.loads(json.dumps(spec))
+    # JC-418 (P3-4): size caps on existing object fields (picks, bf); keeps their type and other flags
+    for k, caps in (tmpl.get('cap_fields') or {}).items():
+        if isinstance(fields.get(k), dict):
+            f = dict(fields[k]); f.update(json.loads(json.dumps(caps))); fields[k] = f
     coll['fields'] = fields
     return coll
 
@@ -109,6 +113,10 @@ def validate_record(fields, data):
             return name + ' type'
         if t == 'string' and spec.get('maxLength') is not None and len(data[name]) > spec['maxLength']:
             return name + ' length'
+        if t in ('object', 'array') and spec.get('maxLength') is not None and len(json.dumps(data[name], separators=(',', ':'), ensure_ascii=False)) > spec['maxLength']:
+            return name + ' size'
+        if t == 'object' and spec.get('maxProperties') is not None and len(data[name]) > spec['maxProperties']:
+            return name + ' size'
         if t in ('integer', 'number'):
             if spec.get('minimum') is not None and data[name] < spec['minimum']:
                 return name + ' range'
