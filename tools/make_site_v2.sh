@@ -22,6 +22,8 @@ NSHOTS=0
 if [ -n "$SHOTS" ] && [ -d "$SHOTS" ]; then for f in "$SHOTS"/*.png; do [ -f "$f" ] || continue; cp "$f" "$D/shots/"; NSHOTS=$((NSHOTS+1)); done; fi
 [ "$NSHOTS" -gt 0 ] || rmdir "$D/shots"
 SHA=$(sha256sum $APK | cut -c1-16); SIZE=$(du -m $APK | cut -f1)
+# JC-418: full-hash sidecar next to the APK (sha256sum format) so anyone can check the whole hash, not just the footer.
+sha256sum -b "$D/$(basename "$APK")" | awk -v n="$(basename "$APK")" '{print tolower($1) "  " n}' > "$D/$(basename "$APK").sha256"
 {
 cat <<H
 <!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content="noindex,nofollow"><title>Galaxy Gridiron v$V</title>

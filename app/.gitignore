@@ -39,3 +39,5 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+# JC-418: the local updater module keeps its native source in git (the generated app/android/ stays ignored)
+!/modules/gg-apk-updater/android/

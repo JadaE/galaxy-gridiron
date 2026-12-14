@@ -63,6 +63,14 @@ export default function Settings({ onClose, section }: { onClose: () => void; se
     try { const r = await checkForUpdate(true); setUpd({ state: 'done', info: r.info, latest: r.latest }); }
     catch (e: any) { setUpd({ state: 'err', msg: "Couldn't check right now. Try again on Wi-Fi or mobile data." }); }
   };
+  const [dl, setDl] = useState<{ busy: boolean; msg: string | null }>({ busy: false, msg: null });
+  const download = async (info: UpdateInfo) => {
+    if (dl.busy) return;
+    setDl({ busy: true, msg: null });
+    let msg: string | null = null;
+    try { msg = await openDownload(info); } catch { msg = 'Download failed. Check your connection and try again.'; }
+    setDl({ busy: false, msg });
+  };
   const run = async (fn: () => Promise<string>) => {
     setBusy(true); setAiMsg(null);
     try { setAiMsg({ ok: true, t: await fn() }); }
@@ -91,8 +99,9 @@ export default function Settings({ onClose, section }: { onClose: () => void; se
               <View style={{ marginTop: 10, gap: 6 }}>
                 <Text style={{ color: C.gold, fontWeight: '800' }}>✨ v{upd.info.versionName} is ready</Text>
                 {upd.info.notes ? <Text style={T.sub}>{upd.info.notes}</Text> : null}
-                <View style={{ flexDirection: 'row' }}><Btn label={isWebApp() ? `Reload for v${upd.info.versionName}` : `Download v${upd.info.versionName}`} onPress={() => openDownload(upd.info!)} /></View>
-                <Text style={[T.sub, { color: C.dim }]}>{isWebApp() ? 'Reloads the app. Your settings stay.' : 'Chrome downloads it; tap the file, then Update. Your settings stay.'}</Text>
+                <View style={{ flexDirection: 'row' }}><Btn label={isWebApp() ? `Reload for v${upd.info.versionName}` : dl.busy ? 'Downloading and checking…' : `Download v${upd.info.versionName}`} disabled={dl.busy} onPress={() => download(upd.info!)} /></View>
+                {dl.msg ? <Text style={{ color: C.red, fontSize: 12.5 }}>{dl.msg}</Text> : null}
+                <Text style={[T.sub, { color: C.dim }]}>{isWebApp() ? 'Reloads the app. Your settings stay.' : 'Downloads in the app and checks it, then Android asks you to tap Update. Your settings stay.'}</Text>
               </View>
             ) : upd.state === 'done' ? <Text style={[T.sub, { marginTop: 8 }]}>✅ You're up to date{upd.latest ? ` (latest is v${upd.latest.versionName})` : ''}.</Text>
               : upd.state === 'err' ? <Text style={{ color: C.red, marginTop: 8, fontSize: 12.5 }}>{upd.msg}</Text> : null}
