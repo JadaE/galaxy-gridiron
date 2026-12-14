@@ -11,9 +11,17 @@ export type ValidOpts = {
   allowLocalApk?: boolean;
 };
 
+/** SL round 1: parsed, not prefix-matched: http(s) only, host exactly localhost or 127.0.0.1, no user/password part. */
+export function isLocalApk(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (u.protocol === 'http:' || u.protocol === 'https:') && (u.hostname === 'localhost' || u.hostname === '127.0.0.1') && !u.username && !u.password;
+  } catch { return false; }
+}
+
 export function validUpdate(j: any, o: ValidOpts): UpdateInfo | null {
   if (!j || typeof j !== 'object' || !Number.isInteger(j.versionCode) || typeof j.apkUrl !== 'string' || typeof j.versionName !== 'string') return null;
-  if (!j.apkUrl.startsWith(o.site) && !(o.allowLocalApk && j.apkUrl.startsWith('http://localhost'))) return null; // only ever our own download site
+  if (!j.apkUrl.startsWith(o.site) && !(o.allowLocalApk && isLocalApk(j.apkUrl))) return null; // only ever our own download site
   const sha256 = parseSha256(j.sha256);
   if (j.sha256 !== undefined && !sha256) return null; // a malformed hash is never ignored
   if (o.requireSha256 && !sha256) return null;
@@ -34,7 +42,7 @@ export function updOverride(loc: { hostname: string; origin: string; search: str
   if (!raw) return null;
   try {
     const u = new URL(raw, loc.origin);
-    if ((u.protocol !== 'http:' && u.protocol !== 'https:') || (u.hostname !== 'localhost' && u.hostname !== '127.0.0.1')) return null;
+    if (!isLocalApk(u.href)) return null;
     return u.href;
   } catch { return null; }
 }

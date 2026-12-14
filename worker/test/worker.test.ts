@@ -338,6 +338,14 @@ describe("JC-418 owner device revoke / wipe", () => {
     expect((await handle(ownerReq("POST", "/devices/revoke", { id: idA }), env, NOW)).status).toBe(404);
   });
 
+  it("20 concurrent wrong keys: at most 5 reach the key check (403), the rest are 429", async () => {
+    const rs = await Promise.all(Array.from({ length: 20 }, () => handle(ownerReq("GET", "/devices", undefined, "wrong-key"), env, NOW)));
+    const codes = rs.map((r) => r.status);
+    expect(codes.filter((c) => c === 403).length).toBeLessThanOrEqual(5);
+    expect(codes.filter((c) => c === 429).length).toBeGreaterThanOrEqual(15);
+    expect(codes.filter((c) => c !== 403 && c !== 429)).toEqual([]);
+  });
+
   it("wipe-all switch removes every paired device", async () => {
     const a = await pairDevice("A"); const b = await pairDevice("B");
     const r = await handle(ownerReq("POST", "/devices/revoke", { all: true }), env, NOW);

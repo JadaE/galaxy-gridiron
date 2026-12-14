@@ -213,19 +213,34 @@ async function pair(req: Request, env: Env, now: Date): Promise<Response> {
 }
 
 // ---------- JC-418: owner-only device list / revoke / wipe ----------
+// SL round 1: the attempt counter lives in D1 and is reserved in ONE atomic statement before the key is compared, so
+// concurrent requests can't all pass a read-then-write check. Every owner request counts (right or wrong key).
+let ownerTableReady = new WeakSet<object>();
+async function reserveOwnerAttempt(db: D1Database, k: string, at: number): Promise<number> {
+  if (!ownerTableReady.has(db)) {
+    await db.prepare("CREATE TABLE IF NOT EXISTS owner_attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, at INTEGER NOT NULL)").run();
+    ownerTableReady.add(db);
+  }
+  const row = await db.prepare(
+    "INSERT INTO owner_attempts (k, n, at) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = n + 1, at = ?2 RETURNING n",
+  ).bind(k, at).first<{ n: number }>();
+  const n = Number(row?.n);
+  if (!Number.isFinite(n)) throw new Error("owner attempt not counted");
+  return n;
+}
+
 async function authOwner(req: Request, env: Env, now: Date): Promise<true | Response> {
   const key = (env.OWNER_KEY || "").trim();
   if (key.length < LIMITS.minOwnerKeyChars) return err("not_configured", "Owner key isn't set on the server.", 503);
   const p = localParts(now, cfg(env).tz);
   const ip = req.headers.get("cf-connecting-ip") || "unknown";
-  const failKey = `ownerfail:ip:${await sha256Hex(ip)}:${p.hour}`;
-  const fails = await kvNum(env, failKey);
-  if (fails >= LIMITS.ownerFailsPerIpPerHour) return err("rate_limited", "Too many wrong keys. Try again later.", 429);
+  const k = `owner:${await sha256Hex(ip)}:${p.hour}`;
+  if (!env.GG_DB) return err("unavailable", "Owner routes are unavailable right now.", 503);
+  let n: number;
+  try { n = await reserveOwnerAttempt(env.GG_DB, k, now.getTime()); } catch { return err("unavailable", "Owner routes are unavailable right now.", 503); }
+  if (n > LIMITS.ownerFailsPerIpPerHour) return err("rate_limited", "Too many owner requests. Try again later.", 429);
   const m = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") || "");
-  if (!m || m[1].length > 200 || !(await safeEqual(m[1], key))) {
-    await env.GG_KV.put(failKey, String(fails + 1), { expirationTtl: 3600 });
-    return err("forbidden", "Owner key required.", 403);
-  }
+  if (!m || m[1].length > 200 || !(await safeEqual(m[1], key))) return err("forbidden", "Owner key required.", 403);
   return true;
 }
 

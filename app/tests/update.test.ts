@@ -56,6 +56,10 @@ t('apkUrl must stay on our own site (allow-list unchanged)', () => {
   assert.equal(validUpdate(info({ apkUrl: 'https://mock-site.here.now.evil.example/x.apk' }), o), null);
   assert.equal(validUpdate(info({ apkUrl: 'http://localhost:8081/x.apk' }), o), null);
   assert.ok(validUpdate(info({ apkUrl: 'http://localhost:8081/x.apk' }), { ...o, allowLocalApk: true }));
+  assert.ok(validUpdate(info({ apkUrl: 'http://127.0.0.1:8081/x.apk' }), { ...o, allowLocalApk: true }));
+  for (const bad of ['http://localhost.evil.com/x.apk', 'http://localhost@evil.com/x.apk', 'http://evil.com@localhost/x.apk', 'ftp://localhost/x.apk', 'http://localhostevil.com/x.apk']) {
+    assert.equal(validUpdate(info({ apkUrl: bad }), { ...o, allowLocalApk: true }), null, bad);
+  }
 });
 
 console.log('updOverride (?updurl=)');
@@ -68,6 +72,7 @@ t('localhost page: localhost overrides only (any port, as the screenshot tools u
   assert.equal(updOverride(loc('http://localhost:8081', '?updurl=http://localhost:8095/version.json')), 'http://localhost:8095/version.json');
   assert.equal(updOverride(loc('http://localhost:8081', '?updurl=javascript:alert(1)')), null);
   assert.equal(updOverride(loc('http://localhost:8081', '?updurl=http://localhost.evil.example/v.json')), null);
+  assert.equal(updOverride(loc('http://localhost:8081', '?updurl=http://evil.com@localhost/v.json')), null);
   assert.equal(updOverride(loc('http://localhost:8081', '?updurl=/shots/v.json')), 'http://localhost:8081/shots/v.json');
   assert.equal(updOverride(loc('http://127.0.0.1:8081', '?updurl=http://127.0.0.1:8081/v.json')), 'http://127.0.0.1:8081/v.json');
   assert.equal(updOverride(loc('http://localhost:8081', '?updurl=https://evil.example/v.json')), null);
