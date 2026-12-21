@@ -6,41 +6,102 @@ import { isHostedPwa, relayUrl } from './web';
 const SLEEPER = 'https://api.sleeper.app/v1';
 const SLEEPER_X = 'https://api.sleeper.com'; // unofficial stats/projections used by sleeper.com itself
 const mem: Record<string, { t: number; v: any }> = {};
+const inflight = new Map<string, Promise<any>>();
 
 export const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
+/** Chunk threshold (~160 KB) so large blobs like players_slim_v3 stay well under Android's 2 MB SQLite CursorWindow limit. */
+export const CACHE_CHUNK_SIZE = 160_000;
 
-async function readCache(key: string) {
+const isDev = () => typeof (globalThis as any).__DEV__ === 'boolean' && (globalThis as any).__DEV__;
+const logCacheErr = (op: string, key: string, err: unknown) => {
+  if (isDev()) console.warn(`[api] cache ${op} failed (${key}):`, err);
+};
+
+export function _resetApiCacheForTests() {
+  for (const k of Object.keys(mem)) delete mem[k];
+  inflight.clear();
+}
+
+export async function readCache(key: string): Promise<{ t: number; v: any } | null> {
   if (mem[key]) return mem[key];
   try {
     const s = await AsyncStorage.getItem('gg:' + key);
-    if (s) { const o = JSON.parse(s); mem[key] = o; return o; }
-  } catch {}
+    if (!s) return null;
+    const o = JSON.parse(s);
+    if (o && o.__chunked === 1) {
+      if (!Number.isInteger(o.n) || o.n <= 0) return null;
+      const parts = await Promise.all(
+        Array.from({ length: o.n }, (_, i) => AsyncStorage.getItem(`gg:${key}:c:${i}`)),
+      );
+      if (parts.some(p => typeof p !== 'string')) {
+        logCacheErr('read (missing chunk)', key, `expected ${o.n} chunks`);
+        return null;
+      }
+      const parsed = JSON.parse(parts.join(''));
+      if (!parsed || typeof parsed.t !== 'number') return null;
+      mem[key] = parsed;
+      return parsed;
+    }
+    if (o && typeof o.t === 'number') {
+      mem[key] = o;
+      return o;
+    }
+  } catch (e) {
+    logCacheErr('read', key, e);
+  }
   return null;
 }
-async function writeCache(key: string, v: any, persist = true) {
+
+export async function writeCache(key: string, v: any, persist = true, chunkSize = CACHE_CHUNK_SIZE) {
   const o = { t: Date.now(), v };
   mem[key] = o;
-  if (persist) { try { await AsyncStorage.setItem('gg:' + key, JSON.stringify(o)); } catch {} }
+  if (!persist) return;
+  try {
+    const raw = JSON.stringify(o);
+    if (raw.length <= chunkSize) {
+      await AsyncStorage.setItem('gg:' + key, raw);
+      return;
+    }
+    const n = Math.ceil(raw.length / chunkSize);
+    await Promise.all(
+      Array.from({ length: n }, (_, i) =>
+        AsyncStorage.setItem(`gg:${key}:c:${i}`, raw.slice(i * chunkSize, (i + 1) * chunkSize)),
+      ),
+    );
+    await AsyncStorage.setItem('gg:' + key, JSON.stringify({ __chunked: 1, n }));
+  } catch (e) {
+    logCacheErr('write', key, e);
+  }
 }
 
 export let lastFetchAt = 0;
-/** GET json with cache. ttl in ms; force bypasses ttl. Falls back to stale cache when offline. */
+/** GET json with cache and in-flight request de-duplication. ttl in ms; force bypasses ttl. Falls back to stale cache when offline. */
 export async function getJSON<T = any>(url: string, ttl: number, opts: { force?: boolean; key?: string; transform?: (x: any) => any; persist?: boolean } = {}): Promise<T> {
   const key = opts.key || url;
-  const c = await readCache(key);
-  if (c && !opts.force && Date.now() - c.t < ttl) return c.v;
-  try {
-    const r = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    let v = await r.json();
-    if (opts.transform) v = opts.transform(v);
-    await writeCache(key, v, opts.persist !== false);
-    lastFetchAt = Date.now();
-    return v;
-  } catch (e) {
-    if (c) return c.v;
-    throw e;
-  }
+  if (!opts.force && mem[key] && Date.now() - mem[key].t < ttl) return mem[key].v;
+  const inflightKey = opts.force ? `${key}\0force` : key;
+  const existing = inflight.get(inflightKey);
+  if (existing) return existing as Promise<T>;
+  const req = (async () => {
+    const c = await readCache(key);
+    if (c && !opts.force && Date.now() - c.t < ttl) return c.v;
+    try {
+      const r = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      let v = await r.json();
+      if (opts.transform) v = opts.transform(v);
+      await writeCache(key, v, opts.persist !== false);
+      lastFetchAt = Date.now();
+      return v;
+    } catch (e) {
+      if (c) return c.v;
+      throw e;
+    }
+  })().finally(() => {
+    if (inflight.get(inflightKey) === req) inflight.delete(inflightKey);
+  });
+  inflight.set(inflightKey, req);
+  return req;
 }
 
 export async function getText(url: string, ttl: number): Promise<string | null> {

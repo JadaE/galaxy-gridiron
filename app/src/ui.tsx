@@ -1,6 +1,6 @@
 import { titleSize } from './theme';
 import React, { createContext, useContext, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Image, Pressable, ScrollView, RefreshControl, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Image, Pressable, ScrollView, RefreshControl, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
 import { useInsets as useSafeAreaInsets } from './safe';
@@ -53,12 +53,20 @@ export function Header({ title, subtitle, right, pill, info }: { title: string; 
 }
 
 export function Screen({ title, subtitle, children, right, info }: { title: string; subtitle?: string; children: React.ReactNode; right?: React.ReactNode; info?: InfoKey }) {
-  const { refreshing, refresh } = useApp();
+  const { b, refreshing, refresh } = useApp();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingBottom: 28 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.mint} colors={[C.mint]} progressBackgroundColor={C.card} />}>
       <Header title={title} subtitle={subtitle} right={right} info={info} />
-      <View style={{ paddingHorizontal: 14, gap: 12, marginTop: 2 }}>{children}</View>
+      <View style={{ paddingHorizontal: 14, gap: 12, marginTop: 2 }}>
+        {b?.loadingMore ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.mint + '55' }}>
+            <ActivityIndicator size="small" color={C.mint} />
+            <Text style={{ color: C.sub, fontSize: 12 }}>Loading league history & trends…</Text>
+          </View>
+        ) : null}
+        {children}
+      </View>
     </ScrollView>
   );
 }

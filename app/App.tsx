@@ -117,11 +117,22 @@ function Main() {
     tagFlushTimer.current = setTimeout(() => { tagFlushTimer.current = null; void flushTags(); }, 2500);
   }, [leagueIdForTags, me, userId, username]);
 
+  const loadSeq = useRef(0);
   const openLeague = useCallback(async (lid: string, uid: string, force = false) => {
+    const seq = ++loadSeq.current;
     setMsg('Loading league…');
-    const bundle = await loadBundle(lid, uid, force);
-    setB(bundle);
     saveSetting('league', lid);
+    const bundle = await loadBundle(lid, uid, force, {
+      onStage1: partial => {
+        if (seq !== loadSeq.current) return;
+        setB(partial);
+        setPhase('ready');
+      },
+    });
+    if (seq === loadSeq.current) {
+      setB(bundle);
+      setPhase('ready');
+    }
   }, []);
 
   const start = useCallback(async (raw: string) => {
@@ -273,10 +284,9 @@ function Main() {
         <Modal visible={chatOpen} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setChatOpen(false)}>
           <AppCtx.Provider value={ctx}>
             <Chat pending={pending} clearPending={() => setPending(null)} onClose={() => setChatOpen(false)} />
-            <PlayerSheet id={chatOpen ? player : null} onClose={() => setPlayer(null)} />
           </AppCtx.Provider>
         </Modal>
-        <PlayerSheet id={chatOpen || videos ? null : player} onClose={() => setPlayer(null)} />
+        <PlayerSheet id={videos ? null : player} onClose={() => setPlayer(null)} />
         <Modal visible={videos} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setVideos(false)}>
           <AppCtx.Provider value={ctx}><Videos onClose={() => setVideos(false)} /></AppCtx.Provider>
         </Modal>

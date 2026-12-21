@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, Image } from 'react-native';
+import { View, Text, Image, ActivityIndicator } from 'react-native';
 import { Screen, Card, useApp, T } from '../ui';
 import { C } from '../theme';
 import { sleeper, DAY, avatarUrl } from '../api';
 import {
-  playoffRace, pairsFromMatchups, scheduleFromWeekFetches, PLAYOFF_COPY,
-  type GroupId, type RaceResult, type RaceRow, type RaceTeam, type WeekFetchResult,
+  cachedPlayoffRace, peekPlayoffRaceCache, playoffRaceCacheKey, pairsFromMatchups, scheduleFromWeekFetches, PLAYOFF_COPY,
+  type GroupId, type RaceInput, type RaceResult, type RaceRow, type RaceTeam, type WeekFetchResult,
 } from '../playoffRace';
+import { scheduleDeferred } from '../defer';
 
 const GROUP_COLOR: Record<GroupId, string> = {
   locked: C.mint,
@@ -113,31 +114,45 @@ export default function PlayoffRun() {
     return () => { on = false; };
   }, [b.league.league_id, b.loadedAt, first, lastReg, b.isPast]);
 
-  const result = useMemo(() => {
+  const waiting = future == null && !b.isPast && first <= lastReg;
+  const scheduleFailed = future != null && !future.ok;
+
+  const raceInput = useMemo<RaceInput | null>(() => {
+    if (waiting) return null;
     const teams: RaceTeam[] = b.teams.map(t => ({
       rid: t.rid, wins: t.wins, losses: t.losses, ties: t.ties || 0, pf: t.pf, division: t.division,
     }));
     const weeksLeft = Math.max(0, lastReg - (Number(b.lastScored) || 0));
-    const failed = future != null && !future.ok;
-    const games = future == null || failed ? [] : pairsFromMatchups(future.weeks);
-    return playoffRace({
+    const games = future == null || scheduleFailed ? [] : pairsFromMatchups(future.weeks);
+    return {
       teams,
       playoffTeams: Number(b.playoffTeams || b.league.settings?.playoff_teams || 0),
       playoffStart: b.playoffStart,
       lastScored: b.lastScored,
       week: b.week,
       playoffSeedType: Number(b.league.settings?.playoff_seed_type || 0),
-      games: (future == null && weeksLeft > 0) || failed ? [] : games,
+      games: scheduleFailed ? [] : games,
       weeksLeft,
+    };
+  }, [b, future, lastReg, waiting, scheduleFailed]);
+
+  const raceKey = useMemo(() => (raceInput ? playoffRaceCacheKey(raceInput) : null), [raceInput]);
+  const [result, setResult] = useState<RaceResult | null>(() => (raceInput ? peekPlayoffRaceCache(raceInput) ?? null : null));
+
+  useEffect(() => {
+    if (!raceInput) { setResult(null); return; }
+    const hit = peekPlayoffRaceCache(raceInput);
+    if (hit) { setResult(hit); return; }
+    setResult(null);
+    return scheduleDeferred(() => {
+      setResult(cachedPlayoffRace(raceInput));
     });
-  }, [b, future, lastReg]);
+  }, [raceKey]);
 
   const byTeam: Record<number, { name: string; display: string; avatar?: string }> = {};
   for (const t of b.teams) byTeam[t.rid] = { name: t.name, display: t.display, avatar: t.avatar };
 
-  const waiting = future == null && !b.isPast && first <= lastReg;
-  const scheduleFailed = future != null && !future.ok;
-  const subtitle = result.unconfigured
+  const subtitle = !result || result.unconfigured
     ? undefined
     : result.seasonOver || b.isPast
       ? PLAYOFF_COPY.seasonOver
@@ -145,7 +160,14 @@ export default function PlayoffRun() {
 
   return (
     <Screen info="playoffrun" title={PLAYOFF_COPY.title} subtitle={subtitle}>
-      {waiting ? <Card><Text style={T.sub}>{PLAYOFF_COPY.loading}</Text></Card> : result.unconfigured ? (
+      {waiting || !result ? (
+        <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }}>
+            <ActivityIndicator size="small" color={C.mint} />
+            <Text style={T.sub}>{PLAYOFF_COPY.loading}</Text>
+          </View>
+        </Card>
+      ) : result.unconfigured ? (
         <Card><Text style={T.body}>{PLAYOFF_COPY.unconfigured}</Text></Card>
       ) : (
         <Card>

@@ -18,6 +18,13 @@ export type Bundle = {
   playoffStart: number; playoffTeams: number;
   /** v0.0.7: this week's games by team (ESPN), fantasy points allowed by defense/position, practice notes for her injured players */
   games: Record<string, GameInfo> | null; allowed: Allowed; practice: Record<string, { text: string; full: boolean; ts: number }>;
+  /** True after stage 1 renders while stage 2 (history, transactions, prior seasons, trending, FantasyCalc) is still streaming in. */
+  loadingMore?: boolean;
+};
+
+export type LoadBundleOpts = {
+  /** Called as soon as stage 1 (core league/rosters/users/players + current week essentials) is ready so Home can render immediately. */
+  onStage1?: (partial: Bundle) => void;
 };
 
 export const FLEX_ELIG: Record<string, string[]> = {
@@ -82,7 +89,8 @@ export function finishedOnly(rows: Record<string, any[]>, games: Record<string, 
   for (const id in rows) { const t = rows[id]?.[6] || id; if (games[t]?.state === 'post') o[id] = rows[id]; }
   return o;
 }
-export async function loadBundle(leagueId: string, userId: string, force = false): Promise<Bundle> {
+export async function loadBundle(leagueId: string, userId: string, force = false, opts?: LoadBundleOpts): Promise<Bundle> {
+  // Stage 1a: core league, state, rosters, users, and players in parallel.
   const [state, league, users, rosters, players] = await Promise.all([
     sleeper.state(force), sleeper.league(leagueId, force), sleeper.users(leagueId, force), sleeper.rosters(leagueId, force), sleeper.players(),
   ]);
@@ -113,40 +121,62 @@ export async function loadBundle(leagueId: string, userId: string, force = false
 
   const maxW = isPast ? Math.min(18, lastScored) : week;
   const weekNums = Array.from({ length: maxW }, (_, i) => i + 1);
-  const weeklyArr = await Promise.all(weekNums.map(w => sleeper.matchups(leagueId, w, isPast || w < week ? DAY : MIN, force && w >= week - 1).catch(() => [])));
-  const weekly: Record<number, any[]> = {};
-  weekNums.forEach((w, i) => (weekly[w] = weeklyArr[i] || []));
+  const stage1Weeks = Array.from(new Set([week, ...(lastScored >= 1 && lastScored <= maxW ? [lastScored] : [])])).filter(w => w >= 1 && w <= maxW);
+  const restWeeks = weekNums.filter(w => !stage1Weeks.includes(w));
 
   const rec = league.scoring_settings?.rec ?? 1;
   const si = rec >= 0.75 ? 0 : rec >= 0.25 ? 1 : 2;
   const numTeams = league.total_rosters || teams.length;
-  const legs = isPast ? [] : Array.from({ length: leg + 1 }, (_, i) => i + 1);
-  const [proj, season_, trending, fc, txArr] = await Promise.all([
+  const slots = (league.roster_positions || []).filter((s: string) => s !== 'BN' && s !== 'IR' && s !== 'TAXI');
+  const playoffStart = Number(league.settings?.playoff_week_start || 15);
+  const playoffTeams = Number(league.settings?.playoff_teams || 6);
+
+  // Stage 1b: current-week essentials needed to render Home + Matchup right away.
+  const [stage1WeeklyArr, proj, season_, sched, games] = await Promise.all([
+    Promise.all(stage1Weeks.map(w => sleeper.matchups(leagueId, w, isPast || w < week ? DAY : MIN, force && w >= week - 1).catch(() => []))),
     isPast ? Promise.resolve({}) : (league.scoring_settings ? stats.projectionsLeague(season, week, leagueId, league.scoring_settings, force) : stats.projections(season, week, force)).catch(() => stats.projections(season, week).catch(() => ({}))),
     stats.season(season, force).catch(() => ({})),
-    isPast ? Promise.resolve([]) : sleeper.trending(force).catch(() => []),
-    isPast ? Promise.resolve(null) : fantasyCalc(numTeams, rec >= 0.75 ? 1 : rec >= 0.25 ? 0.5 : 0, force, (league.roster_positions || []).includes('SUPER_FLEX') ? 2 : 1).catch(() => null),
-    Promise.all(legs.map(l => sleeper.transactions(leagueId, l, force && l >= leg - 1).catch(() => []))),
+    isPast ? Promise.resolve(null) : stats.schedule(season).catch(() => null),
+    isPast ? Promise.resolve(null) : loadGames(season, week, force).catch(() => null),
   ]);
+  const weekly: Record<number, any[]> = {};
+  stage1Weeks.forEach((w, i) => (weekly[w] = stage1WeeklyArr[i] || []));
+
+  if (opts?.onStage1) {
+    const partialValuer = new Valuer({}, players as any, si, numTeams, {}, String(Number(season) - 1));
+    opts.onStage1({
+      league, state, season, isPast, userId, week, lastScored, leg, teams, me, byRid,
+      weekly: { ...weekly }, proj: proj as any, season_: season_ as any, players,
+      trending: [], fc: null, tx: [], si, slots, loadedAt: Date.now(), valuer: partialValuer,
+      sched: sched as any, playoffStart, playoffTeams, games: games as any, allowed: {}, practice: {},
+      loadingMore: true,
+    });
+  }
+
+  // Stage 2: stream all remaining independent datasets in ONE parallel Promise.all.
+  const legs = isPast ? [] : Array.from({ length: leg + 1 }, (_, i) => i + 1);
   const statWeeks = isPast ? [] : Array.from({ length: lastScored }, (_, i) => i + 1);
   const hurt = isPast ? [] : me.players.filter(id => players[id]?.i);
   const sc = league.scoring_settings || {};
-  const [wkArr, sched, games, practice, prior1, prior2] = await Promise.all([
+
+  const [restWeeklyArr, trending, fc, txArr, wkArr, practice, prior1, prior2, part] = await Promise.all([
+    Promise.all(restWeeks.map(w => sleeper.matchups(leagueId, w, isPast || w < week ? DAY : MIN, force && w >= week - 1).catch(() => []))),
+    isPast ? Promise.resolve([]) : sleeper.trending(force).catch(() => []),
+    isPast ? Promise.resolve(null) : fantasyCalc(numTeams, rec >= 0.75 ? 1 : rec >= 0.25 ? 0.5 : 0, force, (league.roster_positions || []).includes('SUPER_FLEX') ? 2 : 1).catch(() => null),
+    Promise.all(legs.map(l => sleeper.transactions(leagueId, l, force && l >= leg - 1).catch(() => []))),
     Promise.all(statWeeks.map(w => stats.weekFull(season, w, w < lastScored ? DAY : HOUR, force && w === lastScored).catch(() => ({})))),
-    isPast ? Promise.resolve(null) : stats.schedule(season).catch(() => null),
-    isPast ? Promise.resolve(null) : loadGames(season, week, force).catch(() => null),
     isPast ? Promise.resolve({}) : practiceFor(hurt).catch(() => ({})),
     isPast ? Promise.resolve({}) : stats.priorSeason(String(Number(season) - 1), leagueId, sc).catch(() => ({})),
     isPast ? Promise.resolve({}) : stats.priorSeason(String(Number(season) - 2), leagueId, sc).catch(() => ({})),
+    !isPast && week > lastScored && games ? stats.weekPartial(season, week, force).catch(() => null) : Promise.resolve(null),
   ]);
+
+  restWeeks.forEach((w, i) => (weekly[w] = restWeeklyArr[i] || []));
   const weeksFull: Record<number, Record<string, any[]>> = {};
   statWeeks.forEach((w, i) => (weeksFull[w] = (wkArr as any[])[i] || {}));
   // v0.0.8: Sleeper only marks a week scored on Tuesday, so Sunday's finished games were missing from player cards
   // until then. Add the current week's stats for games that are FINAL (live games would count as a full low game).
-  if (!isPast && week > lastScored && games) {
-    const part = await stats.weekPartial(season, week, force).catch(() => null);
-    if (part) weeksFull[week] = finishedOnly(part, games as any);
-  }
+  if (part && games) weeksFull[week] = finishedOnly(part, games as any);
   // v0.0.7: prior-season baseline (per game, league scoring): id -> [ppgLast, gpLast, ppg2Ago, gp2Ago]
   const prior: Record<string, number[]> = {};
   for (const id in prior1 as any) prior[id] = [(prior1 as any)[id][0], (prior1 as any)[id][1], 0, 0];
@@ -155,8 +185,7 @@ export async function loadBundle(leagueId: string, userId: string, force = false
   let allowed: Allowed = {};
   try { allowed = pointsAllowed(weeksFull, (sched as any)?.opp, id => players[id]?.p || (id.length <= 3 ? 'DEF' : ''), si); } catch {}
   const tx = (txArr as any[][]).flat().sort((a, b) => (b.status_updated || b.created) - (a.status_updated || a.created));
-  const slots = (league.roster_positions || []).filter((s: string) => s !== 'BN' && s !== 'IR' && s !== 'TAXI');
-  const out: Bundle = { league, state, season, isPast, userId, week, lastScored, leg, teams, me, byRid, weekly, proj: proj as any, season_: season_ as any, players, trending: trending as any, fc: fc as any, tx, si, slots, loadedAt: Date.now(), valuer, sched: sched as any, playoffStart: Number(league.settings?.playoff_week_start || 15), playoffTeams: Number(league.settings?.playoff_teams || 6), games: games as any, allowed, practice: practice as any };
+  const out: Bundle = { league, state, season, isPast, userId, week, lastScored, leg, teams, me, byRid, weekly, proj: proj as any, season_: season_ as any, players, trending: trending as any, fc: fc as any, tx, si, slots, loadedAt: Date.now(), valuer, sched: sched as any, playoffStart, playoffTeams, games: games as any, allowed, practice: practice as any, loadingMore: false };
   if (!isPast) { const ros = new Set(teams.flatMap(t => t.players)); recordSnapshot(players, id => ros.has(id) || isRelevant(out, id)); }
   return out;
 }

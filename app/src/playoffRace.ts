@@ -816,3 +816,53 @@ export function playoffUserStrings(r?: RaceResult): string[] {
   if (r) for (const row of r.rows) out.push(row.finish);
   return out;
 }
+
+const RACE_CACHE_MAX = 32;
+const raceCache = new Map<string, RaceResult>();
+
+/** Deterministic cache key over standings, remaining game pairs, and league playoff config. */
+export function playoffRaceCacheKey(input: RaceInput): string {
+  const teamsKey = [...input.teams]
+    .sort((a, b) => a.rid - b.rid)
+    .map(t => `${t.rid}:${t.wins}-${t.losses}-${t.ties || 0}:${t.pf}:${t.division || 0}`)
+    .join(',');
+  const gamesKey = [...input.games]
+    .map(g => {
+      const a = Math.min(g.a, g.b);
+      const b = Math.max(g.a, g.b);
+      return `${a}-${b}`;
+    })
+    .sort()
+    .join(',');
+  return [
+    input.playoffTeams,
+    input.playoffStart ?? '',
+    input.lastScored ?? '',
+    input.week ?? '',
+    input.playoffSeedType ?? 0,
+    input.weeksLeft ?? '',
+    teamsKey,
+    gamesKey,
+  ].join('|');
+}
+
+export function peekPlayoffRaceCache(input: RaceInput): RaceResult | undefined {
+  return raceCache.get(playoffRaceCacheKey(input));
+}
+
+export function cachedPlayoffRace(input: RaceInput): RaceResult {
+  const key = playoffRaceCacheKey(input);
+  const hit = raceCache.get(key);
+  if (hit) return hit;
+  const res = playoffRace(input);
+  if (raceCache.size >= RACE_CACHE_MAX) {
+    const oldest = raceCache.keys().next().value;
+    if (oldest !== undefined) raceCache.delete(oldest);
+  }
+  raceCache.set(key, res);
+  return res;
+}
+
+export function _clearPlayoffRaceCache() {
+  raceCache.clear();
+}

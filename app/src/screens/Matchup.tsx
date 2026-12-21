@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, useWindowDimensions, Platform } from 'react-native';
 import { Screen, Card, PlayerRow, useApp, T, Head } from '../ui';
 import WeekStrip from '../WeekStrip';
@@ -7,6 +7,7 @@ import { C } from '../theme';
 import { matchupFor, posBreakdown, fmt, projOf, slotLabel, pname, famLabel, byeWeek } from '../model';
 import { LiveGame, loadLiveGames, matchupFinal, resultLine, shortResult } from '../live';
 import { initialMatchupWeek, shouldPollLiveGames } from '../matchupWeek';
+import { useLivePoll } from '../useLivePoll';
 import ReportCard from './ReportCard';
 import LiveCard from './Live';
 
@@ -22,13 +23,17 @@ export default function Matchup({ requestedWeek, onRequestedWeekApplied }: { req
   const scored = b.isPast || week <= b.lastScored;
   const [games, setGames] = useState<Record<string, LiveGame> | null>(null);
   const hasMatchup = !!m;
-  useEffect(() => {
-    if (!shouldPollLiveGames({ hasMatchup, week, currentWeek: b.week, scored })) return;
-    let on = true;
-    const go = () => loadLiveGames(b.season, week, false).then(g => { if (on) setGames(g); }).catch(() => {});
-    go(); const iv = setInterval(go, 25_000);
-    return () => { on = false; clearInterval(iv); };
-  }, [hasMatchup, week, b.week, b.loadedAt, scored]);
+  const pollLive = shouldPollLiveGames({ hasMatchup, week, currentWeek: b.week, scored });
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  const pollGames = async () => {
+    try {
+      const g = await loadLiveGames(b.season, week, false);
+      if (mountedRef.current) setGames(g);
+    } catch {}
+  };
+  useEffect(() => { if (pollLive) void pollGames(); }, [pollLive, b.season, week, b.loadedAt]);
+  useLivePoll(pollGames, 25_000, pollLive);
   const played = !!m && (m.me.points > 0 || (m.opp?.points ?? 0) > 0);
   const weeks = Array.from({ length: b.isPast ? b.lastScored : b.week }, (_, i) => i + 1);
   const strip = (
