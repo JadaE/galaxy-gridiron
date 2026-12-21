@@ -1,7 +1,8 @@
 // v0.0.6: first-run tutorial (5 skippable galaxy-styled screens). Replay from Settings.
 import { feedbackOn } from '../feedback';
 import React, { useState } from 'react';
-import { View, Text, Pressable, Modal, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, Modal, Platform, useWindowDimensions } from 'react-native';
+import { Tap } from '../ui';
 import { LinearGradient } from 'expo-linear-gradient';
 import { C } from '../theme';
 import { useInsets } from '../safe';
@@ -57,7 +58,7 @@ export default function Tutorial({ visible, onDone, startAt = 0, signup = false 
             {[...Array(14)].map((_, k) => <View key={k} style={{ position: 'absolute', left: ((k * 97) % 100) / 100 * Math.min(width, 520), top: (k * 53) % 300, width: k % 3 ? 2 : 3, height: k % 3 ? 2 : 3, borderRadius: 2, backgroundColor: '#fff', opacity: 0.5 }} />)}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <Text style={{ color: C.dim, fontSize: 12, fontWeight: '700' }}>{i + 1} of {S.length}</Text>
-              {!last ? <Pressable onPress={done} hitSlop={12} accessibilityRole="button"><Text style={{ color: C.sub, fontWeight: '800' }}>Skip</Text></Pressable> : null}
+              {!last ? <Tap onPress={done} hitSlop={12} label="Skip tutorial"><Text style={{ color: C.sub, fontWeight: '800' }}>Skip</Text></Tap> : null}
             </View>
             <Text style={{ fontSize: 48, textAlign: 'center' }}>{s.emoji}</Text>
             <Text style={{ color: C.text, fontSize: 22, fontWeight: '900', textAlign: 'center' }}>{s.title}</Text>
@@ -65,10 +66,10 @@ export default function Tutorial({ visible, onDone, startAt = 0, signup = false 
             <View style={{ marginVertical: 6 }}>{s.art}</View>
             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>{S.map((_, k) => <View key={k} style={{ width: k === i ? 18 : 7, height: 7, borderRadius: 4, backgroundColor: k === i ? C.mint : C.border }} />)}</View>
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              {i > 0 ? <Pressable onPress={() => setI(i - 1)} style={{ flex: 1, borderRadius: 14, borderWidth: 1, borderColor: C.border, padding: 14, alignItems: 'center' }}><Text style={{ color: C.text, fontWeight: '800' }}>Back</Text></Pressable> : null}
-              <Pressable onPress={() => (last ? done() : setI(i + 1))} style={{ flex: 2, borderRadius: 14, overflow: 'hidden' }} accessibilityRole="button">
+              {i > 0 ? <Tap onPress={() => setI(i - 1)} label="Previous tutorial slide" style={{ flex: 1, borderRadius: 14, borderWidth: 1, borderColor: C.border, padding: 14, alignItems: 'center' }}><Text style={{ color: C.text, fontWeight: '800' }}>Back</Text></Tap> : null}
+              <Tap onPress={() => (last ? done() : setI(i + 1))} label={last ? 'Finish tutorial' : 'Next tutorial slide'} style={{ flex: 2, borderRadius: 14, overflow: 'hidden' }}>
                 <LinearGradient colors={[C.mint, C.purple]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ padding: 14, alignItems: 'center' }}><Text style={{ color: '#fff', fontWeight: '900', fontSize: 15 }}>{last ? (signup ? 'Enter my username →' : "Let's go 🚀") : 'Next'}</Text></LinearGradient>
-              </Pressable>
+              </Tap>
             </View>
           </LinearGradient>
         </View>

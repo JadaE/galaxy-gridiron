@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useApp } from '../ui';
+import { Tap, useApp } from '../ui';
 import { C } from '../theme';
 import { VERSION_NAME } from '../version';
 import { openDownload, isWebApp } from '../update';
@@ -31,12 +31,12 @@ export default function UpdateBanner() {
         </View>
         {update.notes ? <Text style={{ color: C.text, fontSize: 12.5, marginTop: 8, lineHeight: 17 }} numberOfLines={4}>{update.notes}</Text> : null}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, alignItems: 'center' }}>
-          <Pressable onPress={go} disabled={busy} style={{ flex: 1, borderRadius: 12, overflow: 'hidden' }}>
+          <Tap onPress={go} disabled={busy} label={isWebApp() ? 'Reload to update' : 'Download update'} style={{ flex: 1, borderRadius: 12, overflow: 'hidden' }}>
             <LinearGradient colors={[C.mint, C.purple]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ paddingVertical: 11, alignItems: 'center' }}>
               <Text style={{ color: '#fff', fontWeight: '900' }}>{isWebApp() ? '↻ Reload to update' : busy ? 'Downloading and checking…' : '⬇ Download update'}</Text>
             </LinearGradient>
-          </Pressable>
-          <Pressable onPress={dismissUpdate} hitSlop={8} style={{ paddingHorizontal: 12, paddingVertical: 10 }}><Text style={{ color: C.sub, fontWeight: '700' }}>Later</Text></Pressable>
+          </Tap>
+          <Tap onPress={dismissUpdate} hitSlop={8} label="Dismiss update for later" style={{ paddingHorizontal: 12, paddingVertical: 10 }}><Text style={{ color: C.sub, fontWeight: '700' }}>Later</Text></Tap>
         </View>
         {msg ? <Text style={{ color: C.red, fontSize: 12, marginTop: 8 }}>{msg}</Text> : null}
         <Text style={{ color: C.dim, fontSize: 10.5, marginTop: 8 }}>{isWebApp() ? 'Reloads the app with the new version. Your settings stay.' : 'Downloads in the app and checks it, then Android asks you to tap Update. Your settings stay.'}</Text>

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, ScrollView, ScrollViewInstance, Pressable, LayoutChangeEvent } from 'react-native';
+import { Text, ScrollView, ScrollViewInstance, LayoutChangeEvent } from 'react-native';
+import { Tap } from './ui';
 import { C } from './theme';
 import {
   CHIP_GAP, CHIP_MIN_H, CHIP_W, initialScrollOffset, weekChips,
@@ -47,7 +48,7 @@ export default function WeekStrip({ weeks, selected, current, onChange, subtitle
       contentContainerStyle={{ flexDirection: 'row', alignItems: 'stretch' }}
     >
       {chips.map(c => (
-        <Pressable
+        <Tap
           key={c.week}
           testID={`${testID}-week-${c.week}`}
           onPress={() => onChange(c.week)}
@@ -70,7 +71,7 @@ export default function WeekStrip({ weeks, selected, current, onChange, subtitle
         >
           <Text style={{ color: c.selected ? C.mint : C.text, fontWeight: '800', fontSize: 12.5 }}>Wk {c.week}</Text>
           {c.subtitle ? <Text style={{ color: C.dim, fontSize: 10 }}>{c.subtitle}</Text> : null}
-        </Pressable>
+        </Tap>
       ))}
     </ScrollView>
   );

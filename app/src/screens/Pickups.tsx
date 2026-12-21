@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text } from 'react-native';
-import { Screen, Chip, useApp, T } from '../ui';
+import { Chip, useApp, T } from '../ui';
 import { tradeDeadlineStatus, tradeDeadlineWeek, deadlineSubtitle } from '../deadline';
 import { defaultPickupsPane, type PickupsPane } from '../pickups';
 import { PLAYOFF_COPY } from '../playoffRace';
@@ -32,14 +32,24 @@ export default function Pickups({ requested }: { requested?: PickupsPane | 'defa
     ? deadlineSubtitle(status, dWeek)
     : `Waiver priority: ${b.me.waiverPos ? '#' + b.me.waiverPos : '-'} of ${b.teams.length}`;
 
-  return (
-    <Screen info={pane === 'trades' ? 'trades' : 'waivers'} title="Player pickups" subtitle={sub}>
+  const topContent = (
+    <View style={{ gap: 6 }}>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 2 }}>
         <Chip label="Trades" active={pane === 'trades'} onPress={() => setPane('trades')} />
         <Chip label="Waivers" active={pane === 'waivers'} onPress={() => setPane('waivers')} />
       </View>
-      {pane === 'trades' && closed ? <Text style={[T.sub, { marginBottom: 8, paddingHorizontal: 4 }]}>{PLAYOFF_COPY.waiversStillOpen}</Text> : null}
-      {pane === 'trades' ? <Trades embedded /> : <Waivers embedded />}
-    </Screen>
+      {pane === 'trades' && closed ? <Text style={[T.sub, { marginBottom: 4, paddingHorizontal: 4 }]}>{PLAYOFF_COPY.waiversStillOpen}</Text> : null}
+    </View>
   );
+
+  const headerProps = {
+    info: (pane === 'trades' ? 'trades' : 'waivers') as 'trades' | 'waivers',
+    title: 'Player pickups',
+    subtitle: sub,
+    topContent,
+  };
+
+  return pane === 'trades'
+    ? <Trades headerProps={headerProps} />
+    : <Waivers headerProps={headerProps} />;
 }

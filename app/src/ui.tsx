@@ -1,10 +1,12 @@
-import { titleSize } from './theme';
 import React, { createContext, useContext, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Image, Pressable, ScrollView, RefreshControl, ActivityIndicator, useWindowDimensions } from 'react-native';
+import {
+  View, Text, StyleSheet, Image, Pressable, ScrollView, FlatList, RefreshControl,
+  ActivityIndicator, useWindowDimensions, type PressableProps, type FlatListProps,
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
 import { useInsets as useSafeAreaInsets } from './safe';
-import { C, posColor } from './theme';
+import { C, T as TYPE, posColor, titleSize } from './theme';
 import { Bundle, pname, ppos } from './model';
 import { headshot } from './api';
 import { InfoButton, InfoKey } from './screens/Info';
@@ -12,6 +14,35 @@ import { InfoButton, InfoKey } from './screens/Info';
 export type Ctx = { b: Bundle; refreshing: boolean; refresh: () => void; openPlayer: (id: string) => void; openLeagues: () => void; go: (tab: string, week?: number) => void; ask: (q: string) => void; leagues: any[]; selectLeague: (id: string) => void; tags: Record<string, 'never' | 'high'>; setTag: (id: string, t: 'never' | 'high' | null) => void; openChat: (q?: string) => void; openSettings: (section?: string) => void; update: import('./update').UpdateInfo | null; dismissUpdate: () => void; checkUpdate: () => void; me: { user_id: string; username: string; display_name?: string; avatar?: string }; openVideos: () => void; openTutorial: () => void; tab: string };
 export const AppCtx = createContext<Ctx>(null as any);
 export const useApp = () => useContext(AppCtx);
+
+export type TapProps = Omit<PressableProps, 'accessibilityLabel'> & (
+  | { label: string; accessibilityLabel?: string }
+  | { label?: string; accessibilityLabel: string }
+) & { pressedOpacity?: number };
+
+/** Shared accessible button wrapper: enforces role="button", a spoken label, hitSlop, and pressed feedback. */
+export function Tap({
+  label,
+  accessibilityLabel,
+  accessibilityRole = 'button',
+  hitSlop = 6,
+  pressedOpacity = 0.72,
+  style,
+  ...rest
+}: TapProps) {
+  return (
+    <Pressable
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel ?? label}
+      hitSlop={hitSlop}
+      style={state => [
+        typeof style === 'function' ? style(state) : style,
+        state.pressed && pressedOpacity < 1 ? { opacity: pressedOpacity } : null,
+      ]}
+      {...rest}
+    />
+  );
+}
 
 export function Stars({ w, h, n = 40, seed = 7 }: { w: number; h: number; n?: number; seed?: number }) {
   const stars = useMemo(() => {
@@ -38,9 +69,9 @@ export function Header({ title, subtitle, right, pill, info }: { title: string; 
       <LinearGradient colors={['rgba(198,76,255,0.35)', 'rgba(198,76,255,0)']} start={{ x: 1, y: 0 }} end={{ x: 0.3, y: 0.9 }} style={StyleSheet.absoluteFill} />
       <Stars w={width} h={hh} />
       {pill ? <View style={s.leaguePill}><Text style={s.leaguePillTxt} numberOfLines={1}>{pill}</Text></View> : (
-      <Pressable onPress={openLeagues} style={s.leaguePill}>
+      <Tap onPress={openLeagues} label={`Switch league, current ${b.league.name} ${b.season}`} style={s.leaguePill}>
         <Text style={s.leaguePillTxt} numberOfLines={1}>{b.league.name} · {b.season}{b.isPast ? ' (past)' : ''} ▾</Text>
-      </Pressable>)}
+      </Tap>)}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Text style={[s.title, { flexShrink: 1, fontSize: titleSize(width) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</Text>{info ? <InfoButton k={info} /> : null}</View>
@@ -52,6 +83,16 @@ export function Header({ title, subtitle, right, pill, info }: { title: string; 
   );
 }
 
+function LoadingMoreBanner({ show }: { show?: boolean }) {
+  if (!show) return null;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.mint + '55' }}>
+      <ActivityIndicator size="small" color={C.mint} />
+      <Text style={{ color: C.sub, fontSize: TYPE.sm }}>Loading league history & trends…</Text>
+    </View>
+  );
+}
+
 export function Screen({ title, subtitle, children, right, info }: { title: string; subtitle?: string; children: React.ReactNode; right?: React.ReactNode; info?: InfoKey }) {
   const { b, refreshing, refresh } = useApp();
   return (
@@ -59,15 +100,74 @@ export function Screen({ title, subtitle, children, right, info }: { title: stri
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.mint} colors={[C.mint]} progressBackgroundColor={C.card} />}>
       <Header title={title} subtitle={subtitle} right={right} info={info} />
       <View style={{ paddingHorizontal: 14, gap: 12, marginTop: 2 }}>
-        {b?.loadingMore ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.mint + '55' }}>
-            <ActivityIndicator size="small" color={C.mint} />
-            <Text style={{ color: C.sub, fontSize: 12 }}>Loading league history & trends…</Text>
-          </View>
-        ) : null}
+        <LoadingMoreBanner show={b?.loadingMore} />
         {children}
       </View>
     </ScrollView>
+  );
+}
+
+export type ScreenHeaderProps = {
+  title: string;
+  subtitle?: string;
+  right?: React.ReactNode;
+  info?: InfoKey;
+  topContent?: React.ReactNode;
+};
+
+/** Virtualized counterpart to Screen: uses a root FlatList so long lists never nest inside a vertical ScrollView. */
+export function ScreenList<ItemT>({
+  title,
+  subtitle,
+  right,
+  info,
+  topContent,
+  header,
+  footer,
+  data,
+  renderItem,
+  keyExtractor,
+  empty,
+  listProps,
+}: ScreenHeaderProps & {
+  header?: React.ReactNode;
+  footer?: React.ReactNode;
+  data: readonly ItemT[];
+  renderItem: FlatListProps<ItemT>['renderItem'];
+  keyExtractor: (item: ItemT, index: number) => string;
+  empty?: React.ReactNode;
+  listProps?: Partial<FlatListProps<ItemT>>;
+}) {
+  const { b, refreshing, refresh } = useApp();
+  return (
+    <FlatList
+      style={{ flex: 1, backgroundColor: C.bg }}
+      contentContainerStyle={{ paddingBottom: 28 }}
+      data={data}
+      renderItem={infoItem => (
+        <View style={{ paddingHorizontal: 14 }}>
+          {renderItem ? renderItem(infoItem) : null}
+        </View>
+      )}
+      keyExtractor={keyExtractor}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.mint} colors={[C.mint]} progressBackgroundColor={C.card} />}
+      ListHeaderComponent={
+        <View>
+          <Header title={title} subtitle={subtitle} right={right} info={info} />
+          <View style={{ paddingHorizontal: 14, gap: 12, marginTop: 2 }}>
+            <LoadingMoreBanner show={b?.loadingMore} />
+            {topContent}
+            {header}
+          </View>
+        </View>
+      }
+      ListEmptyComponent={empty ? <View style={{ paddingHorizontal: 14 }}>{empty}</View> : undefined}
+      ListFooterComponent={footer ? <View style={{ paddingHorizontal: 14, gap: 12, marginTop: 12 }}>{footer}</View> : undefined}
+      initialNumToRender={10}
+      windowSize={7}
+      removeClippedSubviews={false}
+      {...listProps}
+    />
   );
 }
 
@@ -109,13 +209,14 @@ export function PlayerRow({ id, slot, right, sub, dim }: { id: string; slot?: st
   if (!id || id === '0') return (
     <View style={s.prow}>{slot ? <Text style={s.slot}>{slot}</Text> : null}<Text style={{ color: C.dim, flex: 1 }}>Empty</Text></View>
   );
+  const name = pname(b, id);
   return (
-    <Pressable onPress={() => openPlayer(id)} style={({ pressed }) => [s.prow, pressed && { opacity: 0.6 }, dim && { opacity: 0.55 }]}>
+    <Tap onPress={() => openPlayer(id)} label={`Open player ${name}`} hitSlop={2} pressedOpacity={0.6} style={[s.prow, dim && { opacity: 0.55 }]}>
       {slot ? <Text style={s.slot}>{slot}</Text> : null}
       <Head id={id} />
       <View style={{ flex: 1, marginLeft: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Text style={s.pname} numberOfLines={1}>{pname(b, id)}</Text>
+          <Text style={s.pname} numberOfLines={1}>{name}</Text>
           <Inj i={pl?.i} />
           <TagBadge id={id} />
         </View>
@@ -125,7 +226,7 @@ export function PlayerRow({ id, slot, right, sub, dim }: { id: string; slot?: st
         </View>
       </View>
       {right}
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -140,42 +241,47 @@ export function Stat({ label, value, color, small }: { label: string; value: str
 
 export function Chip({ label, onPress, active }: { label: string; onPress?: () => void; active?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.chip, active && s.chipOn, pressed && { opacity: 0.7 }]}>
+    <Tap onPress={onPress} label={label} accessibilityState={{ selected: !!active }} pressedOpacity={0.7} style={[s.chip, active && s.chipOn]}>
       <Text style={[s.chipTxt, active && { color: C.bg }]}>{label}</Text>
-    </Pressable>
+    </Tap>
   );
 }
 
 export function TagChips({ id, compact }: { id: string; compact?: boolean }) {
   const { tags, setTag } = useApp();
   const t = tags[id];
-  const chip = (k: 'never' | 'high', label: string, col: string) => (
-    <Pressable key={k} onPress={() => setTag(id, t === k ? null : k)} hitSlop={6}
+  const chip = (k: 'never' | 'high', label: string, a11y: string, col: string) => (
+    <Tap key={k} onPress={() => setTag(id, t === k ? null : k)} label={a11y} accessibilityState={{ selected: t === k }} hitSlop={6}
       style={{ borderRadius: 12, borderWidth: 1, borderColor: t === k ? col : C.border, backgroundColor: t === k ? col + '33' : 'transparent', paddingHorizontal: compact ? 6 : 9, paddingVertical: compact ? 3 : 5 }}>
-      <Text style={{ color: t === k ? col : C.dim, fontSize: compact ? 10.5 : 12, fontWeight: '700' }}>{label}</Text>
-    </Pressable>
+      <Text style={{ color: t === k ? col : C.dim, fontSize: compact ? TYPE.xs : TYPE.sm, fontWeight: '700' }}>{label}</Text>
+    </Tap>
   );
-  return <View style={{ flexDirection: 'row', gap: 5 }}>{chip('never', compact ? '🔒' : '🔒 Will not trade', C.red)}{chip('high', compact ? '💎' : '💎 High value', C.gold)}</View>;
+  return (
+    <View style={{ flexDirection: 'row', gap: 5 }}>
+      {chip('never', compact ? '🔒' : '🔒 Will not trade', t === 'never' ? 'Remove will not trade tag' : 'Tag as will not trade', C.red)}
+      {chip('high', compact ? '💎' : '💎 High value', t === 'high' ? 'Remove high value tag' : 'Tag as high value', C.gold)}
+    </View>
+  );
 }
 
 export function TagBadge({ id }: { id: string }) {
   const { tags } = useApp();
   const t = tags[id];
   if (!t) return null;
-  return <Text style={{ fontSize: 11 }}>{t === 'never' ? '🔒' : '💎'}</Text>;
+  return <Text style={{ fontSize: TYPE.xs }}>{t === 'never' ? '🔒' : '💎'}</Text>;
 }
 
 export const T = {
-  body: { color: C.text, fontSize: 14, lineHeight: 20 } as const,
-  sub: { color: C.sub, fontSize: 12, lineHeight: 17 } as const,
+  body: { color: C.text, fontSize: TYPE.md, lineHeight: 20 } as const,
+  sub: { color: C.sub, fontSize: TYPE.sm, lineHeight: 17 } as const,
   big: { color: C.text, fontSize: 28, fontWeight: '800' } as const,
 };
 
 export const s = StyleSheet.create({
   header: { paddingTop: 44, paddingHorizontal: 16, paddingBottom: 20, overflow: 'hidden' },
   leaguePill: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.08)', borderColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5, marginBottom: 10, maxWidth: '90%' },
-  leaguePillTxt: { color: C.text, fontSize: 12, fontWeight: '600' },
-  title: { color: C.text, fontSize: 26, fontWeight: '800', letterSpacing: 0.3 },
+  leaguePillTxt: { color: C.text, fontSize: TYPE.sm, fontWeight: '600' },
+  title: { color: C.text, fontSize: TYPE.xxl, fontWeight: '800', letterSpacing: 0.3 },
   subtitle: { color: '#C9C3F5', fontSize: 13, marginTop: 3 },
   card: { backgroundColor: C.card, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
@@ -185,13 +291,13 @@ export const s = StyleSheet.create({
   inj: { paddingHorizontal: 4, borderRadius: 4, borderWidth: 1 },
   injTxt: { fontSize: 9, fontWeight: '800' },
   prow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7 },
-  slot: { width: 40, color: C.dim, fontSize: 11, fontWeight: '700' },
-  pname: { color: C.text, fontSize: 14, fontWeight: '600', flexShrink: 1 },
-  psub: { color: C.sub, fontSize: 11, flexShrink: 1 },
+  slot: { width: 40, color: C.dim, fontSize: TYPE.xs, fontWeight: '700' },
+  pname: { color: C.text, fontSize: TYPE.md, fontWeight: '600', flexShrink: 1 },
+  psub: { color: C.sub, fontSize: TYPE.xs, flexShrink: 1 },
   stat: { flex: 1, alignItems: 'center' },
-  statV: { color: C.text, fontSize: 20, fontWeight: '800' },
-  statSmall: { fontSize: 11, color: C.sub, fontWeight: '600' },
-  statL: { color: C.sub, fontSize: 11, marginTop: 2 },
+  statV: { color: C.text, fontSize: TYPE.xl, fontWeight: '800' },
+  statSmall: { fontSize: TYPE.xs, color: C.sub, fontWeight: '600' },
+  statL: { color: C.sub, fontSize: TYPE.xs, marginTop: 2 },
   chip: { borderRadius: 18, borderWidth: 1, borderColor: C.mint + '88', paddingHorizontal: 12, paddingVertical: 7, backgroundColor: C.mintSoft },
   chipOn: { backgroundColor: C.mint },
   chipTxt: { color: C.mint, fontSize: 12.5, fontWeight: '700' },

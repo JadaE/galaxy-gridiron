@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, useWindowDimensions, Pressable, ActivityIndicator } from 'react-native';
-import { Card, useApp, T } from '../ui';
+import { View, Text, useWindowDimensions, ActivityIndicator } from 'react-native';
+import { Card, Tap, useApp, T } from '../ui';
 import { Bars, Ring } from '../charts';
 import { C } from '../theme';
 import { sleeper, DAY } from '../api';
@@ -109,10 +109,10 @@ export default function PlayoffPath() {
         <>
           <Text style={{ color: C.text, fontWeight: '700', marginTop: 10, marginBottom: 4 }}>Moves that help most</Text>
           {res.moves.map((m, i) => (
-            <Pressable key={i} onPress={() => go(m.tab)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.border }}>
+            <Tap key={i} onPress={() => go(m.tab)} label={m.label} hitSlop={4} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.border }}>
               <View style={{ flex: 1 }}><Text style={{ color: C.text, fontSize: 12.5 }}>{m.label}</Text><Text style={{ color: C.dim, fontSize: 11 }}>+{fmt(m.gain)} expected pts/week</Text></View>
               <Text style={{ color: m.p > r.pTop ? C.mint : C.sub, fontWeight: '800', fontSize: 12 }}>{pc(r.pTop)} → {pc(m.p)}</Text>
-            </Pressable>
+            </Tap>
           ))}
         </>
       ) : null}

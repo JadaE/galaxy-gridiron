@@ -88,11 +88,11 @@ export function InfoSheet({ k, onClose }: { k: InfoKey; onClose: () => void }) {
   const p = PAGES[k];
   return (
     <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(5,8,20,0.6)' }} />
+      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close info dialog" style={{ flex: 1, backgroundColor: 'rgba(5,8,20,0.6)' }} />
       <View style={{ maxHeight: '82%', backgroundColor: C.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, borderColor: C.border, paddingTop: 16, paddingHorizontal: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
           <Text style={{ color: C.text, fontSize: 18, fontWeight: '900', flex: 1 }}>ⓘ  {p.title}: what the numbers mean</Text>
-          <Pressable onPress={onClose} hitSlop={12}><Text style={{ color: C.text, fontSize: 20 }}>✕</Text></Pressable>
+          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close"><Text style={{ color: C.text, fontSize: 20 }}>✕</Text></Pressable>
         </View>
         <ScrollView contentContainerStyle={{ paddingBottom: ins.bottom + 24, gap: 10 }}>
           {p.secs.map(([h, t]) => (
@@ -109,7 +109,7 @@ export function InfoButton({ k, size = 22 }: { k: InfoKey; size?: number }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} hitSlop={10} accessibilityLabel="What do these numbers mean?" style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: C.mint, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,206,184,0.12)' }}>
+      <Pressable onPress={() => setOpen(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="What do these numbers mean?" style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: C.mint, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,206,184,0.12)' }}>
         <Text style={{ color: C.mint, fontWeight: '900', fontSize: size * 0.6, fontStyle: 'italic' }}>i</Text>
       </Pressable>
       {open ? <InfoSheet k={k} onClose={() => setOpen(false)} /> : null}

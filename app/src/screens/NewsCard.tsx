@@ -1,7 +1,7 @@
 // v0.0.6: compact player news on the player card (rules-based; see src/news.ts for sources).
 import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable, ActivityIndicator } from 'react-native';
-import { useApp } from '../ui';
+import { View, Text, ActivityIndicator } from 'react-native';
+import { Tap, useApp } from '../ui';
 import { C } from '../theme';
 import { playerNews, PlayerNews, NewsLine, fmtDay } from '../news';
 
@@ -24,10 +24,10 @@ function Line({ l, showWeek }: { l: NewsLine; showWeek?: boolean }) {
 function Section({ title, count, open, onToggle, children }: { title: string; count?: number; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (
     <View>
-      <Pressable onPress={onToggle} hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }} accessibilityRole="button">
+      <Tap onPress={onToggle} hitSlop={6} label={`Toggle player news, ${title}`} accessibilityState={{ expanded: open }} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}>
         <Text style={{ color: C.text, fontWeight: '800', fontSize: 13.5, flex: 1 }}>{title}{count != null ? <Text style={{ color: C.dim, fontWeight: '600' }}>  {count}</Text> : null}</Text>
         <Text style={{ color: C.mint, fontWeight: '800' }}>{open ? '▾' : '▸'}</Text>
-      </Pressable>
+      </Tap>
       {open ? children : null}
     </View>
   );

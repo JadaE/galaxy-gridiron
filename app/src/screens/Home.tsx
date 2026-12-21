@@ -1,6 +1,6 @@
 import React from 'react';
-import { View, Text, useWindowDimensions, Pressable } from 'react-native';
-import { Screen, Card, PlayerRow, Stat, useApp, T } from '../ui';
+import { View, Text, useWindowDimensions } from 'react-native';
+import { Screen, Card, PlayerRow, Stat, Tap, useApp, T } from '../ui';
 import { Lines, Bars, Ring } from '../charts';
 import { GradeTeaser } from './ReportCard';
 import UpdateBanner from './UpdateBanner';
@@ -28,19 +28,19 @@ export default function Home() {
     : sm.luck > 0.8 ? `You've had some luck so far. Your scores point to about ${fmt(sm.expectedWins, 1)} wins.`
     : `Your record matches how you've scored (${fmt(sm.expectedWins, 1)} expected wins).`;
   return (
-    <Screen info="team" title={me.name} subtitle={`@${me.display} · ${b.isPast ? 'Final' : 'Week ' + b.week}`} right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Pressable onPress={openVideos} hitSlop={8} accessibilityLabel="Videos" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 14, borderWidth: 1, borderColor: C.magenta + '99', backgroundColor: 'rgba(198,76,255,0.14)', paddingHorizontal: 9, paddingVertical: 5 }}><Text style={{ fontSize: 13 }}>🎬</Text><Text style={{ color: C.text, fontSize: 12, fontWeight: '800' }}>Videos</Text></Pressable><Pressable onPress={() => openSettings()} hitSlop={10} accessibilityLabel="Settings" style={{ padding: 6 }}><Text style={{ fontSize: 22 }}>⚙️</Text></Pressable></View>}>
+    <Screen info="team" title={me.name} subtitle={`@${me.display} · ${b.isPast ? 'Final' : 'Week ' + b.week}`} right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Tap onPress={openVideos} hitSlop={8} label="Videos" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 14, borderWidth: 1, borderColor: C.magenta + '99', backgroundColor: 'rgba(198,76,255,0.14)', paddingHorizontal: 9, paddingVertical: 5 }}><Text style={{ fontSize: 13 }}>🎬</Text><Text style={{ color: C.text, fontSize: 12, fontWeight: '800' }}>Videos</Text></Tap><Tap onPress={() => openSettings()} hitSlop={10} label="Settings" style={{ padding: 6 }}><Text style={{ fontSize: 22 }}>⚙️</Text></Tap></View>}>
       <UpdateBanner />
       <InstallHint compact />
       <WaitingToShare />
       {shouldShowThisWeekPicksCta({ isPast: b.isPast }) ? (
-        <Pressable onPress={() => go(THIS_WEEK_PICKS_TAB)} accessibilityLabel={THIS_WEEK_PICKS_LABEL} style={{ borderRadius: 14, borderWidth: 1, borderColor: C.mint + 'aa', backgroundColor: 'rgba(80,227,194,0.12)', padding: 11, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Tap onPress={() => go(THIS_WEEK_PICKS_TAB)} label={THIS_WEEK_PICKS_LABEL} style={{ borderRadius: 14, borderWidth: 1, borderColor: C.mint + 'aa', backgroundColor: 'rgba(80,227,194,0.12)', padding: 11, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ fontSize: 14 }}>🎯</Text><Text style={{ color: C.text, fontWeight: '800', flex: 1 }}>{THIS_WEEK_PICKS_LABEL}</Text><Text style={{ color: C.mint, fontWeight: '800' }}>Picks ›</Text>
-        </Pressable>
+        </Tap>
       ) : null}
       {liveNow ? (
-        <Pressable onPress={() => go('Matchup')} style={{ borderRadius: 14, borderWidth: 1, borderColor: C.red + 'aa', backgroundColor: 'rgba(255,92,122,0.12)', padding: 11, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Tap onPress={() => go('Matchup')} label="Open matchup to review lineup alerts" style={{ borderRadius: 14, borderWidth: 1, borderColor: C.red + 'aa', backgroundColor: 'rgba(255,92,122,0.12)', padding: 11, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ fontSize: 14 }}>🔴</Text><Text style={{ color: C.text, fontWeight: '800', flex: 1 }}>Your players are on the field</Text><Text style={{ color: C.mint, fontWeight: '800' }}>Live matchup ›</Text>
-        </Pressable>
+        </Tap>
       ) : null}
       <Card accent={C.purple}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
@@ -71,7 +71,7 @@ export default function Home() {
         </Card>
       ) : !b.isPast ? <Card title="Lineup check" emoji="✅"><Text style={T.sub}>No injured or empty starters. Looking good.</Text></Card> : null}
 
-      <Card title="Weekly scores" emoji="📈" right={<Pressable onPress={() => go('League')}><Text style={{ color: C.mint, fontSize: 12 }}>League ›</Text></Pressable>}>
+      <Card title="Weekly scores" emoji="📈" right={<Tap onPress={() => go('League')} label="Open League tab"><Text style={{ color: C.mint, fontSize: 12 }}>League ›</Text></Tap>}>
         <Lines width={cw} labels={sm.ws.map(x => 'W' + x.w)} series={[
           { name: 'You', color: C.mint, values: sm.ws.map(x => x.me), area: true },
           { name: 'Opponent', color: C.magenta, values: sm.ws.map(x => x.opp) },
