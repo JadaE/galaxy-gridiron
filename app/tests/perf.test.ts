@@ -373,6 +373,60 @@ function make12TeamRace(nGames: number): RaceInput {
     assert.equal(peekPlayoffRaceCache(changed), undefined);
   });
 
+  await t('H2: RN 0.88 stub throws on InteractionManager, and defer.ts never touches it', () => {
+    const rn = require('./rn-stub.cjs');
+    assert.throws(() => rn.InteractionManager, /removed from react-native core/);
+    assert.doesNotMatch(src('src/defer.ts'), /react-native|InteractionManager\./);
+    assert.doesNotMatch(src('src/defer.ts'), /\bRN\b/);
+  });
+
+  await t('H2: scheduleDeferred uses requestIdleCallback when available (and cancels it)', async () => {
+    const g = globalThis as any;
+    const prevRic = g.requestIdleCallback, prevCic = g.cancelIdleCallback;
+    const queued = new Map<number, () => void>();
+    let nextId = 1, cancelledIds: number[] = [];
+    g.requestIdleCallback = (cb: () => void) => { const id = nextId++; queued.set(id, cb); return id; };
+    g.cancelIdleCallback = (id: number) => { cancelledIds.push(id); queued.delete(id); };
+    try {
+      let ran = false;
+      scheduleDeferred(() => { ran = true; });
+      assert.equal(ran, false);
+      assert.equal(queued.size, 1, 'scheduled via requestIdleCallback');
+      for (const cb of [...queued.values()]) cb();
+      assert.equal(ran, true);
+
+      let ran2 = false;
+      const cancel = scheduleDeferred(() => { ran2 = true; });
+      cancel();
+      assert.equal(cancelledIds.length, 1);
+      for (const cb of [...queued.values()]) cb();
+      await new Promise(r => setTimeout(r, 10));
+      assert.equal(ran2, false, 'cancelled idle callback must not run');
+    } finally {
+      g.requestIdleCallback = prevRic;
+      g.cancelIdleCallback = prevCic;
+    }
+  });
+
+  await t('H2: scheduleDeferred falls back to setTimeout(0) without requestIdleCallback', async () => {
+    const g = globalThis as any;
+    const prevRic = g.requestIdleCallback;
+    g.requestIdleCallback = undefined;
+    try {
+      let ran = false;
+      scheduleDeferred(() => { ran = true; });
+      assert.equal(ran, false);
+      await new Promise(r => setTimeout(r, 20));
+      assert.equal(ran, true);
+      let ran2 = false;
+      scheduleDeferred(() => { ran2 = true; })();
+      await new Promise(r => setTimeout(r, 20));
+      assert.equal(ran2, false);
+    } finally {
+      g.requestIdleCallback = prevRic;
+    }
+  });
+
   await t('H2: scheduleDeferred runs asynchronously and supports cancellation', async () => {
     let ran = false;
     const cancel = scheduleDeferred(() => { ran = true; });
@@ -413,10 +467,35 @@ function make12TeamRace(nGames: number): RaceInput {
   });
 
   // ---------- L1: Single PlayerSheet instance ----------
-  await t('L1: App.tsx mounts only a single PlayerSheet instance', () => {
+  await t('L1: App.tsx has one PlayerSheet element, mounted inside the chat Modal while chat is open and at the root otherwise', () => {
     const app = src('App.tsx');
-    const matches = app.match(/<PlayerSheet\b/g) || [];
-    assert.equal(matches.length, 1, `expected 1 <PlayerSheet> in App.tsx, found ${matches.length}`);
+    const elements = app.match(/<PlayerSheet\b/g) || [];
+    assert.equal(elements.length, 1, `expected 1 <PlayerSheet> element in App.tsx, found ${elements.length}`);
+    assert.match(app, /const playerSheet = <PlayerSheet id=\{videos \? null : player\}/);
+    const chatStart = app.indexOf('<Modal visible={chatOpen}');
+    const chatEnd = app.indexOf('</Modal>', chatStart);
+    assert.ok(chatStart > 0 && chatEnd > chatStart);
+    const chatModal = app.slice(chatStart, chatEnd);
+    assert.match(chatModal, /\{chatOpen \? playerSheet : null\}/, 'sheet renders inside the chat Modal when chat is open');
+    const afterChat = app.slice(chatEnd);
+    assert.match(afterChat, /\{chatOpen \? null : playerSheet\}/, 'sheet renders at the root only when chat is closed');
+    // the two placements are mutually exclusive, so only one PlayerSheet is ever mounted
+  });
+
+  // ---------- H1 review: same-league refresh keeps the loaded bundle ----------
+  await t('H1: Stage 1 is applied early only on initial load or a league switch, not on a same-league refresh', () => {
+    const app = src('App.tsx');
+    assert.match(app, /const showStage1Early = shownLeague\.current !== String\(lid\);/);
+    assert.match(app, /shownLeague\.current = b \? String\(b\.league\.league_id\) : null;/);
+    assert.match(app, /if \(!showStage1Early \|\| seq !== loadSeq\.current\) return;/);
+    // pull-to-refresh reloads the league that is already displayed
+    assert.match(app, /await openLeague\(b\.league\.league_id, userId, true\)/);
+
+    // Model the decision the same way App does it.
+    const stage1Early = (shown: string | null, lid: string) => shown !== String(lid);
+    assert.equal(stage1Early(null, 'L1'), true, 'initial load shows Stage 1 early');
+    assert.equal(stage1Early('L1', 'L2'), true, 'league switch shows Stage 1 early');
+    assert.equal(stage1Early('L1', 'L1'), false, 'same-league refresh keeps the loaded bundle');
   });
 
   console.log(`\n${pass} passed, ${fail} failed`);

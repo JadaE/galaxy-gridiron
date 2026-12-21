@@ -118,13 +118,18 @@ function Main() {
   }, [leagueIdForTags, me, userId, username]);
 
   const loadSeq = useRef(0);
+  const shownLeague = useRef<string | null>(null);
+  shownLeague.current = b ? String(b.league.league_id) : null;
   const openLeague = useCallback(async (lid: string, uid: string, force = false) => {
     const seq = ++loadSeq.current;
+    // Round-1 review: apply the partial Stage 1 bundle early only on initial load or a league switch.
+    // A same-league refresh keeps the fully loaded league on screen until Stage 2 finishes.
+    const showStage1Early = shownLeague.current !== String(lid);
     setMsg('Loading league…');
     saveSetting('league', lid);
     const bundle = await loadBundle(lid, uid, force, {
       onStage1: partial => {
-        if (seq !== loadSeq.current) return;
+        if (!showStage1Early || seq !== loadSeq.current) return;
         setB(partial);
         setPhase('ready');
       },
@@ -229,6 +234,8 @@ function Main() {
     );
   }
 
+  // One PlayerSheet element, mounted in exactly one place: inside the chat Modal while chat is open, at the root otherwise.
+  const playerSheet = <PlayerSheet id={videos ? null : player} onClose={() => setPlayer(null)} />;
   const ctx = {
     b, refreshing, refresh, leagues, openPlayer: setPlayer, openLeagues: () => setLeagueModal(true),
     go: (next: string, week?: number) => {
@@ -284,9 +291,11 @@ function Main() {
         <Modal visible={chatOpen} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setChatOpen(false)}>
           <AppCtx.Provider value={ctx}>
             <Chat pending={pending} clearPending={() => setPending(null)} onClose={() => setChatOpen(false)} />
+            {/* On iOS a root Modal can't present over the open chat Modal, so the one PlayerSheet renders here while chat is open. */}
+            {chatOpen ? playerSheet : null}
           </AppCtx.Provider>
         </Modal>
-        <PlayerSheet id={videos ? null : player} onClose={() => setPlayer(null)} />
+        {chatOpen ? null : playerSheet}
         <Modal visible={videos} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setVideos(false)}>
           <AppCtx.Provider value={ctx}><Videos onClose={() => setVideos(false)} /></AppCtx.Provider>
         </Modal>
