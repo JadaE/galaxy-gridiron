@@ -8,6 +8,7 @@ import { Header, Card, T, useApp } from '../ui';
 import WeekStrip from '../WeekStrip';
 import { InfoButton } from './Info';
 import { C } from '../theme';
+import { useLivePoll } from '../useLivePoll';
 import { PickChart, PctLines } from '../charts';
 import { runningPctPoints } from '../graphpts';
 import { avatarUrl, sleeper } from '../api';
@@ -177,13 +178,13 @@ export default function Picks() {
     picksRef.current = p; setPicks(p);
   }, [byWeek, season, curWeek]);
 
-  // refresh scores every minute while games are on
+  // refresh scores every minute while games are on (paused when app is backgrounded)
   const live = (byWeek[curWeek] || []).some(g => g.state === 'in' || (started(g) && g.state === 'pre'));
-  useEffect(() => {
-    if (!live || !season) return;
-    const t = setInterval(() => loadWeek(season, curWeek, true).then(g => setByWeek(b => ({ ...b, [curWeek]: g }))).catch(() => {}), 60_000);
-    return () => clearInterval(t);
-  }, [live, season, curWeek]);
+  useLivePoll(
+    () => loadWeek(season, curWeek, true).then(g => setByWeek(b => ({ ...b, [curWeek]: g }))).catch(() => {}),
+    60_000,
+    live && !!season,
+  );
 
   const allGames = useMemo(() => { const m: Record<string, Game> = {}; Object.values(byWeek).flat().forEach(g => (m[g.id] = g)); return m; }, [byWeek]);
 

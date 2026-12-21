@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Modal, ScrollView, Pressable, useWindowDimensions } from 'react-native';
 import { useApp, Head, Pos, Inj, T, Stat, TagChips } from '../ui';
 import { useInsets } from '../safe';
@@ -8,6 +8,7 @@ import { Bars } from '../charts';
 import { C } from '../theme';
 import { InfoButton } from './Info';
 import { loadLiveGames, LiveGame } from '../live';
+import { useLivePoll } from '../useLivePoll';
 import { breakdown, loadPlayerWeek, showLive, LiveLine } from '../liveline';
 import { pname, ppos, projOf, ppg, seasonPts, fmt, val, valueSource, byeWeek, famLabel, posRank, rankLabel, rankSentence } from '../model';
 
@@ -15,29 +16,33 @@ export default function PlayerSheet({ id, onClose }: { id: string | null; onClos
   const { b } = useApp();
   const { width } = useWindowDimensions();
   const ins = useInsets();
-  // v0.0.10: live stat line + points breakdown while his game this week is on (refreshes every 25s while live)
+  // v0.0.10: live stat line + points breakdown while his game this week is on (refreshes every 25s while live, AppState-gated)
   const [live, setLive] = useState<{ g: LiveGame; line: LiveLine | null } | null>(null);
+  const pollTeam = id && !b.isPast && b.players[id] && !isJunkPlayer(b.players[id])
+    ? (b.players[id]?.t || (id.length <= 3 ? id : undefined))
+    : undefined;
+  const pollKickoff = pollTeam ? b.games?.[pollTeam]?.kickoff : undefined;
+  const canPoll = !!id && !!pollTeam && !(pollKickoff && pollKickoff > Date.now());
+  const sheetReq = useRef(0);
+  const fetchLive = async (force: boolean, reqId: number) => {
+    if (!id || !pollTeam) return;
+    try {
+      const games = await loadLiveGames(b.season, b.week, force);
+      const g = games?.[pollTeam];
+      if (sheetReq.current !== reqId || !g || !showLive(g.state)) return;
+      const row = await loadPlayerWeek(id, b.season, b.week, force).catch(() => null);
+      if (sheetReq.current !== reqId) return;
+      setLive({ g, line: row ? breakdown(row.stats, b.league?.scoring_settings || {}) : null });
+    } catch {}
+  };
   useEffect(() => {
+    const reqId = ++sheetReq.current;
     setLive(null);
-    if (!id || b.isPast || !b.players[id] || isJunkPlayer(b.players[id])) return;
-    const team = b.players[id]?.t || (id.length <= 3 ? id : undefined);
-    const ko = team ? b.games?.[team]?.kickoff : undefined;
-    if (!team || (ko && ko > Date.now())) return; // no game yet this week: nothing to poll
-    let on = true, timer: any;
-    const tick = async (force: boolean) => {
-      try {
-        const games = await loadLiveGames(b.season, b.week, force);
-        const g = games?.[team];
-        if (!on || !g || !showLive(g.state)) return;
-        const row = await loadPlayerWeek(id, b.season, b.week, force).catch(() => null);
-        if (!on) return;
-        setLive({ g, line: row ? breakdown(row.stats, b.league?.scoring_settings || {}) : null });
-        if (g.state === 'in') timer = setTimeout(() => tick(true), 25_000);
-      } catch {}
-    };
-    tick(false);
-    return () => { on = false; clearTimeout(timer); };
-  }, [id, b.week, b.season]);
+    if (!canPoll) return;
+    void fetchLive(false, reqId);
+    return () => { sheetReq.current++; };
+  }, [id, b.week, b.season, canPoll]);
+  useLivePoll(() => fetchLive(true, sheetReq.current), 25_000, canPoll && live?.g.state === 'in');
   if (!id) return null;
   const pl = b.players[id];
   if (!pl || isJunkPlayer(pl)) return (

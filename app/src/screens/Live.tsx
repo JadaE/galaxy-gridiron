@@ -2,7 +2,8 @@
 // possession, a win-chance bar that moves with the games, and a scoring-play feed for the players in this matchup.
 import { sideNotes } from '../matchupnote';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, AppState, Pressable, Animated, Easing, Linking, Modal } from 'react-native';
+import { View, Text, Pressable, Animated, Easing, Linking, Modal } from 'react-native';
+import { useLivePoll } from '../useLivePoll';
 import { useInsets } from '../safe';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Card, Head, useApp, T } from '../ui';
@@ -37,8 +38,6 @@ export default function LiveCard({ week }: { week: number }) {
   const [at, setAt] = useState(0);
   const [showAll, setShowAll] = useState(false);
   const lastScore = useRef<Record<string, string>>({});
-  const tickRef = useRef<() => void>(() => {});
-  const active = useRef(true);
 
   const sidesOf = (arr: any[]) => {
     const mine = arr.find((m: any) => m.roster_id === b.me.rid);
@@ -52,7 +51,6 @@ export default function LiveCard({ week }: { week: number }) {
   const teams = Array.from(new Set(starterIds.map(teamOf).filter(Boolean) as string[]));
 
   const tick = async () => {
-    if (!active.current) return;
     try {
       const [g, m] = await Promise.all([loadLiveGames(b.season, week), liveMatchups(b.league.league_id, week).catch(() => null)]);
       setGames(g); if (m) setMu(m); setAt(Date.now());
@@ -68,15 +66,9 @@ export default function LiveCard({ week }: { week: number }) {
       }
     } catch {}
   };
-  tickRef.current = tick;
   useEffect(() => { tick(); }, [week, b.loadedAt]);
   const live = anyLive(games, teams);
-  useEffect(() => {
-    if (!live) return;
-    const iv = setInterval(() => tickRef.current(), POLL);
-    const sub = AppState.addEventListener('change', s => { active.current = s === 'active'; if (active.current) tickRef.current(); });
-    return () => { clearInterval(iv); sub.remove(); active.current = true; };
-  }, [live, week]);
+  useLivePoll(tick, POLL, live);
 
   if (!sides.me) return null;
   const rows = (s: Side | null) => (s ? s.starters.map((id, i) => ({ id, pts: id && id !== '0' ? (s.pp[id] ?? s.sp[i] ?? 0) : 0, proj: id && id !== '0' && week === b.week ? projOf(b, id) : 0, g: id && id !== '0' ? games?.[teamOf(id) || ''] : null, dead: week === b.week && deadThisWeek(b, id) })) : []);
