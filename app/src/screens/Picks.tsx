@@ -16,6 +16,7 @@ import { restoreFromServer, onRestored, mergeRestored, weeksToShare, restoreMess
 import { restoreTagsOnStart, restoreTagsMessage } from '../tags/restore';
 import { flushTags } from '../tags/sync';
 import { Avatar, Seg, View_, dayKey } from './picks/shared';
+import { applyPastedPicks } from './picks/pasteSave';
 import { WeekView } from './picks/WeekView';
 import { RecordView } from './picks/RecordView';
 import { LeaderboardScreen } from './picks/Leaderboard';
@@ -184,8 +185,9 @@ export default function Picks() {
       .then(rr => { const m = restoreMessage(rr, true); if (m) flash(m); }).catch(() => {});
     restoreTagsOnStart({ uid, username: me.username, display: me.display_name, av: me.avatar }, () => getSecret('lb_family')).then(rr => { const m = restoreTagsMessage(rr); if (m) flash(m); }).catch(() => {});
     flushTags().catch(() => {});
+    if (!lbMe) setSheet('join');
     return 'ok' as const;
-  }, [season, curWeek, uid, me.username, me.display_name, flash]);
+  }, [season, curWeek, uid, me.username, me.display_name, me.avatar, lbMe, flash]);
 
   const topChrome = (
     <>
@@ -277,8 +279,7 @@ export default function Picks() {
 
       <PasteSheet open={sheet === 'paste'} onClose={() => setSheet(null)} byWeek={byWeek} curWeek={curWeek} picks={picks}
         onSave={(res) => {
-          const next = { ...picksRef.current }; let kept = 0;
-          for (const m of res.matched) { if (next[m.gameId]?.src === 'live') { kept++; continue; } next[m.gameId] = { team: m.team, week: m.week, at: Date.now(), src: 'paste' }; }
+          const { picks: next, kept } = applyPastedPicks(picksRef.current, res.matched, allGames);
           commit(next, res.matched.map(m => m.week)); setSheet(null);
           flash(`Saved ${res.matched.length - kept} picks${kept ? ` (kept ${kept} you made in the app)` : ''}`);
         }} />
