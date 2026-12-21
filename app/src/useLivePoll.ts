@@ -41,12 +41,15 @@ export function createLivePoller(opts: LivePollerOpts): PollerHandle {
   const run = () => {
     if (stopped || !active || inFlight) return;
     inFlight = true;
-    Promise.resolve()
-      .then(() => fn())
-      .catch(() => {})
-      .finally(() => {
-        inFlight = false;
-      });
+    try {
+      Promise.resolve(fn())
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
+    } catch {
+      inFlight = false;
+    }
   };
 
   const startTimer = () => {
