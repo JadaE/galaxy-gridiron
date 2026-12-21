@@ -2,11 +2,11 @@
 // possession, a win-chance bar that moves with the games, and a scoring-play feed for the players in this matchup.
 import { sideNotes } from '../matchupnote';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, Animated, Easing, Linking, Modal } from 'react-native';
+import { View, Text, Animated, Easing, Linking, Modal } from 'react-native';
 import { useLivePoll } from '../useLivePoll';
 import { useInsets } from '../safe';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Card, Head, useApp, T } from '../ui';
+import { Card, Head, Tap, useApp, T } from '../ui';
 import { C } from '../theme';
 import { pname, ppos, projOf, slotLabel, fmt, deadThisWeek, byeWeek } from '../model';
 import { LiveGame, ScoringPlay, loadLiveGames, loadScoring, liveMatchups, remaining, sideOutlook, winChance, playInvolves, anyLive, watchOptions, matchupFinal, scoringTargets } from '../live';
@@ -133,7 +133,7 @@ export default function LiveCard({ week }: { week: number }) {
           const cm = gameChip(r.g, teamOf(r.id)), co = o ? gameChip(o.g, teamOf(o.id)) : null;
           return (
             <View key={i} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.border }}>
-              <Pressable onPress={() => r.id && r.id !== '0' && openPlayer(r.id)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Tap onPress={() => r.id && r.id !== '0' && openPlayer(r.id)} label={r.id && r.id !== '0' ? `Open player ${pname(b, r.id)}` : 'Empty slot'} hitSlop={2} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 {r.id && r.id !== '0' ? <Head id={r.id} size={24} /> : null}
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: C.text, fontSize: 11.5 }} numberOfLines={1}>{r.id && r.id !== '0' ? pname(b, r.id) : 'Empty'}</Text>
@@ -143,10 +143,10 @@ export default function LiveCard({ week }: { week: number }) {
                   </View>
                   <View style={{ height: 3, borderRadius: 2, backgroundColor: C.card2, marginTop: 2, marginRight: 8 }}><View style={{ height: 3, borderRadius: 2, width: `${fraction(r.g) * 100}%` as any, backgroundColor: r.g?.state === 'in' ? C.gold : C.mint + '88' }} /></View>
                 </View>
-              </Pressable>
+              </Tap>
               <Text style={{ width: 36, textAlign: 'center', color: C.dim, fontSize: 9.5, fontWeight: '800' }}>{slotLabel(b.slots[i] || '')}</Text>
               {o ? (
-                <Pressable onPress={() => o.id && o.id !== '0' && openPlayer(o.id)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
+                <Tap onPress={() => o.id && o.id !== '0' && openPlayer(o.id)} label={o.id && o.id !== '0' ? `Open opponent player ${pname(b, o.id)}` : 'Empty slot'} hitSlop={2} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
                   <View style={{ flex: 1, alignItems: 'flex-end' }}>
                     <Text style={{ color: C.text, fontSize: 11.5 }} numberOfLines={1}>{o.id && o.id !== '0' ? pname(b, o.id) : 'Empty'}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -156,7 +156,7 @@ export default function LiveCard({ week }: { week: number }) {
                     <View style={{ height: 3, borderRadius: 2, backgroundColor: C.card2, marginTop: 2, marginLeft: 8, alignSelf: 'stretch', alignItems: 'flex-end' }}><View style={{ height: 3, borderRadius: 2, width: `${fraction(o.g) * 100}%` as any, backgroundColor: o.g?.state === 'in' ? C.gold : C.magenta + '88' }} /></View>
                   </View>
                   {o.id && o.id !== '0' ? <Head id={o.id} size={24} /> : null}
-                </Pressable>
+                </Tap>
               ) : <View style={{ flex: 1 }} />}
             </View>
           );
@@ -197,9 +197,9 @@ function WatchList({ games, week }: { games: LiveGame[]; week: number }) {
             <Text style={{ color: C.text, fontSize: 12.5, fontWeight: '700' }}>{g.away} {g.state === 'pre' ? '' : g.as + ' '}@ {g.home}{g.state === 'pre' ? '' : ' ' + g.hs}</Text>
             <Text style={{ color: C.dim, fontSize: 10.5 }}>{g.state === 'in' ? `Q${g.period} ${g.clock}${g.down ? ' · ' + g.down : ''}` : g.state === 'post' ? 'Final' : kickoffCT(g.kickoff)}{g.tv?.length ? ' · On ' + g.tv.join(', ') : ''}</Text>
           </View>
-          <Pressable onPress={() => setSheet(g)} style={{ borderRadius: 12, borderWidth: 1, borderColor: (g.state === 'post' ? '#FF3D5A' : C.mint) + 'AA', backgroundColor: (g.state === 'post' ? '#FF3D5A' : C.mint) + '1A', paddingHorizontal: 11, paddingVertical: 5 }}>
+          <Tap onPress={() => setSheet(g)} label={`Watch options for ${g.away} at ${g.home}`} style={{ borderRadius: 12, borderWidth: 1, borderColor: (g.state === 'post' ? '#FF3D5A' : C.mint) + 'AA', backgroundColor: (g.state === 'post' ? '#FF3D5A' : C.mint) + '1A', paddingHorizontal: 11, paddingVertical: 5 }}>
             <Text style={{ color: g.state === 'post' ? '#FF3D5A' : C.mint, fontSize: 11.5, fontWeight: '800' }}>{g.state === 'post' ? '▶ Highlights' : '📺 Watch'}</Text>
-          </Pressable>
+          </Tap>
         </View>
       ))}
       {uniq.length > 3 ? <Text onPress={() => setOpen(!open)} style={{ color: C.mint, fontSize: 12, fontWeight: '700', marginTop: 6 }}>{open ? 'Show less' : `All ${uniq.length} games`} ›</Text> : null}
@@ -213,21 +213,21 @@ function WatchSheet({ g, week, onClose }: { g: LiveGame; week: number; onClose: 
   const col = (k: string) => (k === 'yt' ? '#FF3D5A' : k === 'nfl' ? C.gold : C.mint);
   return (
     <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(5,8,20,0.6)' }} />
+      <Tap onPress={onClose} label="Close watch options" pressedOpacity={1} hitSlop={0} style={{ flex: 1, backgroundColor: 'rgba(5,8,20,0.6)' }} />
       <View style={{ backgroundColor: C.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, borderColor: C.border, padding: 18, paddingBottom: ins.bottom + 22 }}>
         <LinearGradient colors={['#7B5CFF33', 'transparent']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 120, borderTopLeftRadius: 22, borderTopRightRadius: 22 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Text style={{ color: C.text, fontSize: 19, fontWeight: '900', flex: 1 }}>{g.away} @ {g.home}</Text>
-          <Pressable onPress={onClose} hitSlop={12}><Text style={{ color: C.text, fontSize: 20 }}>✕</Text></Pressable>
+          <Tap onPress={onClose} label="Close watch options" hitSlop={12}><Text style={{ color: C.text, fontSize: 20 }}>✕</Text></Tap>
         </View>
         <Text style={{ color: C.mint, fontSize: 14, fontWeight: '800', marginTop: 2 }}>{g.tv?.length ? 'On ' + g.tv.join(', ') : 'Broadcaster not listed yet'}</Text>
         <Text style={{ color: C.dim, fontSize: 11.5, marginBottom: 10 }}>{g.state === 'in' ? `Live · Q${g.period} ${g.clock}` : g.state === 'post' ? `Final · ${g.away} ${g.as}, ${g.home} ${g.hs}` : kickoffCT(g.kickoff)}</Text>
         {opts.map(o => (
-          <Pressable key={o.url} onPress={() => Linking.openURL(o.url)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1, borderColor: col(o.kind) + '77', backgroundColor: col(o.kind) + '14', paddingHorizontal: 13, paddingVertical: 10, marginTop: 7 }}>
+          <Tap key={o.url} onPress={() => Linking.openURL(o.url)} label={`Open ${o.label}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1, borderColor: col(o.kind) + '77', backgroundColor: col(o.kind) + '14', paddingHorizontal: 13, paddingVertical: 10, marginTop: 7 }}>
             <Text style={{ fontSize: 16 }}>{o.kind === 'yt' ? '▶️' : o.kind === 'nfl' ? '🏈' : '📺'}</Text>
             <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '800', fontSize: 14 }}>{o.label}</Text><Text style={{ color: C.sub, fontSize: 11 }}>{o.sub}</Text></View>
             <Text style={{ color: col(o.kind), fontSize: 18 }}>›</Text>
-          </Pressable>
+          </Tap>
         ))}
         <Text style={{ color: C.dim, fontSize: 10.5, marginTop: 10 }}>Broadcaster from ESPN's listing. Each button opens that service's own app if you have it, or its official website. Sign-in or a subscription may be needed, and local TV varies by market.</Text>
       </View>

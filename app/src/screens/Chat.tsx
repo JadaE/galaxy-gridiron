@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, ScrollView, Pressable, KeyboardAvoidingView, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, TextInput, ScrollView, KeyboardAvoidingView, ActivityIndicator, Platform } from 'react-native';
 import { useBottomPad } from '../safe';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Header, useApp, Chip, T, Head, Pos, Inj } from '../ui';
+import { Header, Tap, useApp, Chip, T, Head, Pos, Inj } from '../ui';
 import { C } from '../theme';
 import { rules, Reply, PlayerCardData, Fit } from '../chat/engine';
 import { fmt, pname } from '../model';
@@ -17,7 +17,7 @@ const tierColor: Record<string, string> = { steady: C.mint, rising: C.green, fal
 function PCard({ c, onPress, win }: { c: PlayerCardData; onPress: () => void; win?: boolean }) {
   const st = c.statusKind === 'mine' ? C.mint : c.statusKind === 'fa' ? C.gold : C.sub;
   return (
-    <Pressable onPress={onPress} style={{ flex: 1, backgroundColor: C.card2, borderRadius: 12, padding: 9, borderWidth: 1, borderColor: win ? C.mint : C.border }}>
+    <Tap onPress={onPress} label={`Open player ${c.name}`} hitSlop={2} style={{ flex: 1, backgroundColor: C.card2, borderRadius: 12, padding: 9, borderWidth: 1, borderColor: win ? C.mint : C.border }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Head id={c.id} size={30} />
         <View style={{ flex: 1 }}>
@@ -37,7 +37,7 @@ function PCard({ c, onPress, win }: { c: PlayerCardData; onPress: () => void; wi
       <Text style={{ color: tierColor[c.tier] || C.sub, fontSize: 10.5, fontWeight: '800', marginTop: 5 }}>{c.tier.toUpperCase()}{c.games ? ` · ${c.games}g` : ''}</Text>
       {c.flag ? <Text style={{ color: c.flag === 'small sample' ? C.gold : C.orange, fontSize: 10, fontWeight: '700', marginTop: 1 }}>{c.flag === 'small sample' ? '🔬 small sample' : c.flag === 'injured' ? '🩹 injured' : '🩹 returning from injury'}</Text> : null}
       <Text style={{ color: st, fontSize: 10.5, marginTop: 2 }} numberOfLines={1}>{c.status}</Text>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -72,13 +72,13 @@ function TierPicker({ tier, onPick }: { tier: Tier; onPick: (t: Tier) => void })
       {opts.map(o => {
         const on = o.t === tier;
         return (
-          <Pressable key={o.t} onPress={() => onPick(o.t)} style={{ flex: 1, borderRadius: 11, overflow: 'hidden' }} accessibilityRole="button" accessibilityState={{ selected: on }}>
+          <Tap key={o.t} onPress={() => onPick(o.t)} label={`Use ${o.label} chat mode`} accessibilityState={{ selected: on }} hitSlop={2} style={{ flex: 1, borderRadius: 11, overflow: 'hidden' }}>
             {on ? <LinearGradient colors={[C.mint + 'DD', C.purple + 'DD']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} /> : null}
             <View style={{ paddingVertical: 6, alignItems: 'center' }}>
               <Text style={{ color: on ? '#fff' : C.sub, fontWeight: '800', fontSize: 12.5 }}>{o.label}</Text>
               <Text style={{ color: on ? '#EFEAFF' : C.dim, fontSize: 9.5 }}>{o.sub}</Text>
             </View>
-          </Pressable>
+          </Tap>
         );
       })}
     </View>
@@ -172,10 +172,10 @@ export default function Chat({ pending, clearPending, onClose }: { pending?: str
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior="padding">
-      <Header info="chat" title="Ask Gridiron" subtitle={tier === 'rules' ? 'Answers from your league data' : `${TIER_LABEL[tier]} · grounded in your league data`} right={onClose ? <Pressable onPress={onClose} hitSlop={12} style={{ padding: 6 }}><Text style={{ color: C.text, fontSize: 22 }}>✕</Text></Pressable> : null} />
+      <Header info="chat" title="Ask Gridiron" subtitle={tier === 'rules' ? 'Answers from your league data' : `${TIER_LABEL[tier]} · grounded in your league data`} right={onClose ? <Tap onPress={onClose} label="Close chat" hitSlop={12} style={{ padding: 6 }}><Text style={{ color: C.text, fontSize: 22 }}>✕</Text></Tap> : null} />
       <TierPicker tier={tier} onPick={pick} />
       {tier !== 'rules' && paired === false ? (
-        <Pressable onPress={() => { onClose?.(); openSettings('ai'); }} style={{ marginHorizontal: 12, marginTop: 8, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: C.purple + '88' }}>
+        <Tap onPress={() => { onClose?.(); openSettings('ai'); }} label="Open AI settings" style={{ marginHorizontal: 12, marginTop: 8, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: C.purple + '88' }}>
           <LinearGradient colors={['rgba(123,92,255,0.30)', 'rgba(0,206,184,0.10)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Text style={{ fontSize: 24 }}>🛰️</Text>
             <View style={{ flex: 1 }}>
@@ -184,7 +184,7 @@ export default function Chat({ pending, clearPending, onClose }: { pending?: str
             </View>
             <Text style={{ color: C.mint, fontWeight: '800' }}>Set up ›</Text>
           </LinearGradient>
-        </Pressable>
+        </Tap>
       ) : null}
       <ScrollView ref={sv} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 10 }} onContentSizeChange={() => sv.current?.scrollToEnd({ animated: true })}>
         {msgs.map((m, i) => (
@@ -213,7 +213,7 @@ export default function Chat({ pending, clearPending, onClose }: { pending?: str
       <CostCounter tier={tier} chatCost={chatCost} usage={usage} busy={busy} onNew={startNew} />
       <View testID="chat-input-bar" style={{ flexDirection: 'row', gap: 8, padding: 10, paddingBottom: padB, backgroundColor: C.bg2 }}>
         <TextInput value={input} onChangeText={setInput} onSubmitEditing={() => send(input)} placeholder='Try "Wilson or Pitts Sr?"' placeholderTextColor={C.dim} style={{ flex: 1, backgroundColor: C.card, color: C.text, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, borderWidth: 1, borderColor: C.border }} returnKeyType="send" editable={!busy} />
-        <Pressable onPress={() => send(input)} disabled={busy} style={{ backgroundColor: busy ? C.dim : C.mint, borderRadius: 20, paddingHorizontal: 16, justifyContent: 'center' }}><Text style={{ color: C.bg, fontWeight: '800' }}>Send</Text></Pressable>
+        <Tap onPress={() => send(input)} disabled={busy} label="Send message" style={{ backgroundColor: busy ? C.dim : C.mint, borderRadius: 20, paddingHorizontal: 16, justifyContent: 'center' }}><Text style={{ color: C.bg, fontWeight: '800' }}>Send</Text></Tap>
       </View>
     </KeyboardAvoidingView>
   );

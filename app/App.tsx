@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, ActivityIndicator, Modal, Platform, useWindowDimensions, ScrollView } from 'react-native';
+import { View, Text, TextInput, ActivityIndicator, Modal, Platform, useWindowDimensions, ScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -7,7 +7,7 @@ import { useInsets } from './src/safe';
 import Tutorial, { tutorialSeen } from './src/screens/Tutorial';
 import InstallHint from './src/screens/InstallHint';
 import { C } from './src/theme';
-import { AppCtx, Stars } from './src/ui';
+import { AppCtx, Stars, Tap } from './src/ui';
 import { loadUser, loadLeagues, loadBundle, Bundle } from './src/model';
 import { normalizeSleeperUsername, sleeperUsernameHint, isSleeperUserNotFound } from './src/username';
 import { saveSetting, loadSetting } from './src/api';
@@ -215,11 +215,11 @@ function Main() {
               <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>SLEEPER USERNAME</Text>
               <TextInput value={username} onChangeText={setUsername} placeholder="Your Sleeper username" placeholderTextColor={C.dim} autoFocus={tutorial == null} autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => start(username)}
                 style={{ backgroundColor: 'rgba(22,28,51,0.9)', color: C.text, borderRadius: 14, padding: 14, fontSize: 17, borderWidth: 1, borderColor: C.border }} />
-              <Pressable onPress={() => normalizeSleeperUsername(username) && start(username)} style={{ borderRadius: 14, overflow: 'hidden', opacity: normalizeSleeperUsername(username) ? 1 : 0.5 }}>
+              <Tap onPress={() => normalizeSleeperUsername(username) && start(username)} label="Launch Galaxy Gridiron" style={{ borderRadius: 14, overflow: 'hidden', opacity: normalizeSleeperUsername(username) ? 1 : 0.5 }}>
                 <LinearGradient colors={[C.mint, C.purple]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ padding: 15, alignItems: 'center' }}>
                   <Text style={{ color: '#fff', fontWeight: '900', fontSize: 16 }}>Launch 🚀</Text>
                 </LinearGradient>
-              </Pressable>
+              </Tap>
               {err ? <Text style={{ color: C.red, textAlign: 'center' }}>{err}</Text> : null}
               <Text style={{ color: C.dim, fontSize: 12, textAlign: 'center' }}>Read-only. No password needed. This app can't change anything in your leagues.</Text>
             </View>
@@ -272,22 +272,22 @@ function Main() {
           {TABS.map(t => {
             const on = tab === t.k;
             return (
-              <Pressable key={t.k} onPress={() => { if (t.k === 'Pickups') setPickupsReq('default'); if (t.k === 'Matchup') { setMatchupWeekReq(consumeMatchupWeekRequest()); if (tab === 'Matchup') setMatchupEpoch(e => e + 1); } setTab(t.k); }} style={{ flex: 1, alignItems: 'center', paddingVertical: 2 }}>
+              <Tap key={t.k} onPress={() => { if (t.k === 'Pickups') setPickupsReq('default'); if (t.k === 'Matchup') { setMatchupWeekReq(consumeMatchupWeekRequest()); if (tab === 'Matchup') setMatchupEpoch(e => e + 1); } setTab(t.k); }} label={`${t.label} tab`} accessibilityState={{ selected: on }} hitSlop={4} style={{ flex: 1, alignItems: 'center', paddingVertical: 2 }}>
                 <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 14, backgroundColor: on ? C.mintSoft : 'transparent' }}>
                   <Text style={{ fontSize: 18, opacity: on ? 1 : 0.55 }}>{t.icon}</Text>
                 </View>
                 <Text style={{ color: on ? C.mint : C.dim, fontSize: 9.5, fontWeight: on ? '800' : '600', marginTop: 1, textAlign: 'center', lineHeight: 11 }} numberOfLines={2}>{t.label}</Text>
-              </Pressable>
+              </Tap>
             );
           })}
         </View>
-        {note ? <Pressable onPress={() => setNote('')} style={{ position: 'absolute', left: 20, right: 20, bottom: Math.max(insets.bottom, 6) + 140, backgroundColor: C.card2, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: C.mint + '88' }}><Text style={{ color: C.text, textAlign: 'center', fontSize: 13 }}>{note}</Text></Pressable> : null}
+        {note ? <Tap onPress={() => setNote('')} label="Dismiss notification" style={{ position: 'absolute', left: 20, right: 20, bottom: Math.max(insets.bottom, 6) + 140, backgroundColor: C.card2, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: C.mint + '88' }}><Text style={{ color: C.text, textAlign: 'center', fontSize: 13 }}>{note}</Text></Tap> : null}
         {refreshing ? <View style={{ position: 'absolute', top: 40, right: 16 }}><ActivityIndicator color={C.mint} /></View> : null}
-        <Pressable onPress={() => setChatOpen(true)} style={{ position: 'absolute', right: 16, bottom: Math.max(insets.bottom, 6) + 72, borderRadius: 28, overflow: 'hidden', elevation: 6, shadowColor: C.purple, shadowOpacity: 0.6, shadowRadius: 10 }}>
+        <Tap onPress={() => setChatOpen(true)} label="Open Fantasy Football Chat" style={{ position: 'absolute', right: 16, bottom: Math.max(insets.bottom, 6) + 72, borderRadius: 28, overflow: 'hidden', elevation: 6, shadowColor: C.purple, shadowOpacity: 0.6, shadowRadius: 10 }}>
           <LinearGradient colors={[C.mint, C.purple]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ fontSize: 24 }}>💬</Text>
           </LinearGradient>
-        </Pressable>
+        </Tap>
         <Modal visible={chatOpen} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setChatOpen(false)}>
           <AppCtx.Provider value={ctx}>
             <Chat pending={pending} clearPending={() => setPending(null)} onClose={() => setChatOpen(false)} />
@@ -304,28 +304,28 @@ function Main() {
         </Modal>
         <Tutorial visible={tutorial != null} startAt={tutorial || 0} onDone={() => setTutorial(null)} />
         <Modal visible={leagueModal} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setLeagueModal(false)}>
-          <Pressable onPress={() => setLeagueModal(false)} style={{ flex: 1, backgroundColor: 'rgba(3,5,15,0.7)', justifyContent: 'center', padding: 24 }}>
+          <Tap onPress={() => setLeagueModal(false)} label="Close league picker" pressedOpacity={1} hitSlop={0} style={{ flex: 1, backgroundColor: 'rgba(3,5,15,0.7)', justifyContent: 'center', padding: 24 }}>
             <View style={{ backgroundColor: C.bg2, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: C.border }}>
               <Text style={{ color: C.text, fontSize: 18, fontWeight: '800', marginBottom: 10 }}>Your leagues</Text>
               <ScrollView style={{ maxHeight: 400 }}>
                 {leagues.map(l => {
                   const on = l.league_id === b.league.league_id;
                   return (
-                    <Pressable key={l.league_id} onPress={() => { setLeagueModal(false); ctx.selectLeague(l.league_id); }} style={{ padding: 12, borderRadius: 12, marginBottom: 6, backgroundColor: on ? C.mintSoft : C.card, borderWidth: 1, borderColor: on ? C.mint : C.border }}>
+                    <Tap key={l.league_id} onPress={() => { setLeagueModal(false); ctx.selectLeague(l.league_id); }} label={`Select league ${l.name} ${l.season}`} accessibilityState={{ selected: on }} hitSlop={2} style={{ padding: 12, borderRadius: 12, marginBottom: 6, backgroundColor: on ? C.mintSoft : C.card, borderWidth: 1, borderColor: on ? C.mint : C.border }}>
                       <Text style={{ color: on ? C.mint : C.text, fontWeight: '700' }}>{l.name}</Text>
                       <Text style={{ color: C.sub, fontSize: 12 }}>{l.season} · {l.total_rosters} teams · {l.status === 'complete' ? 'Past season' : 'In season'}</Text>
-                    </Pressable>
+                    </Tap>
                   );
                 })}
               </ScrollView>
-              <Pressable onPress={() => { setLeagueModal(false); setSettings('all'); }} style={{ marginTop: 6, padding: 8 }}>
+              <Tap onPress={() => { setLeagueModal(false); setSettings('all'); }} label="Open settings, updates, and AI" style={{ marginTop: 6, padding: 8 }}>
                 <Text style={{ color: C.mint, textAlign: 'center', fontSize: 13, fontWeight: '700' }}>⚙️ Settings · updates · AI</Text>
-              </Pressable>
-              <Pressable onPress={async () => { setLeagueModal(false); await saveSetting('username', ''); await saveSetting('league', ''); setB(null); setPhase('onboard'); }} style={{ marginTop: 6, padding: 8 }}>
+              </Tap>
+              <Tap onPress={async () => { setLeagueModal(false); await saveSetting('username', ''); await saveSetting('league', ''); setB(null); setPhase('onboard'); }} label="Switch Sleeper user" style={{ marginTop: 6, padding: 8 }}>
                 <Text style={{ color: C.dim, textAlign: 'center', fontSize: 12 }}>Switch Sleeper user</Text>
-              </Pressable>
+              </Tap>
             </View>
-          </Pressable>
+          </Tap>
         </Modal>
       </View>
     </AppCtx.Provider>

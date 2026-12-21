@@ -101,10 +101,10 @@ const MINE: Record<string, [string, number]> = { q1: ['QB', 21], r1: ['RB', 16],
     assert.ok(!/You vs the league average/.test(src('screens/League.tsx'))); assert.match(src('screens/Home.tsx'), /Weekly scores/);
   });
   await t('#5 your pick is banana yellow, a correct pick stays green', () => {
-    const s = src('screens/Picks.tsx'); assert.match(s, /mine \? C\.banana/); assert.match(src('theme.ts'), /banana: '#FFE135'/);
+    const s = src('screens/picks/GameCard.tsx'); assert.match(s, /mine \? C\.banana/); assert.match(src('theme.ts'), /banana: '#FFE135'/);
   });
   await t('#6 leaderboard grid: newest week first, titles, How it works moved to (i)', () => {
-    const s = src('screens/Picks.tsx');
+    const s = src('screens/picks/Leaderboard.tsx');
     assert.match(s, /weeks=\{\[\.\.\.played\]\.reverse\(\)\}/); assert.match(s, /title="Picks by week"/); assert.match(s, /title="Running win % by week"/);
     assert.ok(!/title="How it works"/.test(s)); assert.match(s, /InfoButton k="picksboard"/); assert.match(src('screens/Info.tsx'), /picksboard: \{ title: 'How the leaderboard works'/);
   });

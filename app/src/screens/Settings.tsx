@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { useBottomPad } from '../safe';
 import { useApp } from '../ui';
 import { sendFeedback, FeedbackKind, feedbackOn } from '../feedback';
@@ -8,7 +8,7 @@ import { loadPicks, savePicks, savePref } from '../picks/store';
 import { exportFile, mergePicks, PickMap } from '../picks/core';
 import { nflNow } from '../picks/espn';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Header, Card, T } from '../ui';
+import { Header, Card, Tap, T } from '../ui';
 import { C } from '../theme';
 import { VERSION_NAME, VERSION_CODE } from '../version';
 import { checkForUpdate, openDownload, isWebApp, UpdateInfo } from '../update';
@@ -16,11 +16,11 @@ import { getBase, isPaired, pair, unpair, usage as fetchUsage, testServer, AiErr
 import { loadUsage, saveUsage, money, monthLabel } from '../ai/costs';
 
 const Btn = ({ label, onPress, kind = 'main', disabled }: { label: string; onPress: () => void; kind?: 'main' | 'ghost'; disabled?: boolean }) => (
-  <Pressable onPress={onPress} disabled={disabled} style={{ borderRadius: 12, overflow: 'hidden', opacity: disabled ? 0.5 : 1, flex: kind === 'ghost' ? undefined : 1 }}>
+  <Tap onPress={onPress} disabled={disabled} label={label} accessibilityState={{ disabled: !!disabled }} style={{ borderRadius: 12, overflow: 'hidden', opacity: disabled ? 0.5 : 1, flex: kind === 'ghost' ? undefined : 1 }}>
     {kind === 'main' ? (
       <LinearGradient colors={[C.mint, C.purple]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ paddingVertical: 11, paddingHorizontal: 14, alignItems: 'center' }}><Text style={{ color: '#fff', fontWeight: '800' }}>{label}</Text></LinearGradient>
     ) : <View style={{ paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1, borderColor: C.border, borderRadius: 12, alignItems: 'center' }}><Text style={{ color: C.sub, fontWeight: '700' }}>{label}</Text></View>}
-  </Pressable>
+  </Tap>
 );
 const inputStyle = { backgroundColor: C.card2, color: C.text, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: C.border, fontSize: 14 } as const;
 
@@ -89,7 +89,7 @@ export default function Settings({ onClose, section }: { onClose: () => void; se
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior="padding">
-      <Header title="Settings" subtitle={`Galaxy Gridiron v${VERSION_NAME}`} right={<Pressable onPress={onClose} hitSlop={12} style={{ padding: 6 }}><Text style={{ color: C.text, fontSize: 22 }}>✕</Text></Pressable>} />
+      <Header title="Settings" subtitle={`Galaxy Gridiron v${VERSION_NAME}`} right={<Tap onPress={onClose} label="Close settings" hitSlop={12} style={{ padding: 6 }}><Text style={{ color: C.text, fontSize: 22 }}>✕</Text></Tap>} />
       <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 40 + padB }} keyboardShouldPersistTaps="handled">
         {(
           <Card title="App version" emoji="🪐" accent={C.purple}>
@@ -126,9 +126,9 @@ export default function Settings({ onClose, section }: { onClose: () => void; se
           <Text style={{ color: C.sub, fontSize: 11, fontWeight: '700', marginBottom: 6 }}>SEND FEEDBACK</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {(['bug', 'idea'] as const).map(k => (
-              <Pressable key={k} onPress={() => setFbKind(k)} accessibilityRole="radio" accessibilityState={{ selected: fbKind === k }} style={{ flex: 1, borderRadius: 12, borderWidth: 1, borderColor: fbKind === k ? (k === 'bug' ? C.red : C.mint) : C.border, backgroundColor: fbKind === k ? (k === 'bug' ? C.red : C.mint) + '22' : 'transparent', padding: 10, alignItems: 'center' }}>
+              <Tap key={k} onPress={() => setFbKind(k)} label={k === 'bug' ? 'Report a bug' : 'Share an idea'} accessibilityRole="radio" accessibilityState={{ selected: fbKind === k }} style={{ flex: 1, borderRadius: 12, borderWidth: 1, borderColor: fbKind === k ? (k === 'bug' ? C.red : C.mint) : C.border, backgroundColor: fbKind === k ? (k === 'bug' ? C.red : C.mint) + '22' : 'transparent', padding: 10, alignItems: 'center' }}>
                 <Text style={{ color: C.text, fontWeight: '800' }}>{k === 'bug' ? '🐞 Bug' : '💡 Idea'}</Text>
-              </Pressable>
+              </Tap>
             ))}
           </View>
           <TextInput value={fbText} onChangeText={t => { setFbText(t); if (fbState.ok || fbState.err) setFbState({}); }} placeholder={fbKind === 'bug' ? 'What went wrong? (a sentence is plenty)' : "What would make it better?"} placeholderTextColor={C.dim} multiline maxLength={1000} style={[inputStyle, { minHeight: 84, textAlignVertical: 'top', marginTop: 10 }]} />

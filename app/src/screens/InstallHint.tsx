@@ -1,6 +1,7 @@
 // JC-13: first-load hint to add the web app to the Home Screen. iOS may clear picks from a regular browser tab.
 import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable, Platform } from 'react-native';
+import { View, Text, Platform } from 'react-native';
+import { Tap } from '../ui';
 import { C } from '../theme';
 import { loadSetting, saveSetting } from '../api';
 import { IS_WEB, INSTALL_HINT_KEY, isStandalone, shouldShowInstallHint, installHintCopy } from '../web';
@@ -18,9 +19,9 @@ export default function InstallHint({ compact = false }: { compact?: boolean }) 
       <Text style={{ color: C.gold, fontWeight: '900', fontSize: compact ? 13.5 : 15 }}>{copy.title}</Text>
       <Text style={{ color: '#C9C3F5', fontSize: compact ? 12 : 13, lineHeight: compact ? 17 : 18 }}>{copy.body}</Text>
       <Text style={{ color: C.text, fontSize: compact ? 12 : 13, lineHeight: compact ? 17 : 18, fontWeight: '700' }}>{copy.steps}</Text>
-      <Pressable onPress={dismiss} hitSlop={10} accessibilityRole="button" style={{ alignSelf: 'flex-end', paddingVertical: 4 }}>
+      <Tap onPress={dismiss} hitSlop={10} label="Dismiss install hint" style={{ alignSelf: 'flex-end', paddingVertical: 4 }}>
         <Text style={{ color: C.sub, fontWeight: '800', fontSize: 12 }}>{Platform.OS === 'web' ? 'I already did · Hide' : 'Hide'}</Text>
-      </Pressable>
+      </Tap>
     </View>
   );
 }

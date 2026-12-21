@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Modal, ScrollView, Pressable, useWindowDimensions } from 'react-native';
-import { useApp, Head, Pos, Inj, T, Stat, TagChips } from '../ui';
+import { View, Text, Modal, ScrollView, useWindowDimensions } from 'react-native';
+import { useApp, Head, Pos, Inj, T, Stat, TagChips, Tap } from '../ui';
 import { useInsets } from '../safe';
 import { isJunkPlayer } from '../junk';
 import NewsCard from './NewsCard';
@@ -47,13 +47,13 @@ export default function PlayerSheet({ id, onClose }: { id: string | null; onClos
   const pl = b.players[id];
   if (!pl || isJunkPlayer(pl)) return (
     <Modal visible animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(3,5,15,0.6)', justifyContent: 'flex-end' }}>
+      <Tap onPress={onClose} label="Close player sheet" pressedOpacity={1} hitSlop={0} style={{ flex: 1, backgroundColor: 'rgba(3,5,15,0.6)', justifyContent: 'flex-end' }}>
         <View style={{ backgroundColor: C.bg2, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, borderColor: C.border, padding: 20, paddingBottom: ins.bottom + 24, gap: 8 }}>
           <Text style={{ color: C.text, fontWeight: '800', fontSize: 17 }}>Not a real player</Text>
           <Text style={{ color: C.sub, fontSize: 13 }}>Sleeper lists this as a placeholder or retired entry with no team or stats, so Gridiron leaves it out of comparisons, trades and pickups.</Text>
           <Text onPress={onClose} style={{ color: C.mint, fontWeight: '800', marginTop: 6 }}>Close</Text>
         </View>
-      </Pressable>
+      </Tap>
     </Modal>
   );
   const name = pname(b, id);
@@ -82,7 +82,7 @@ export default function PlayerSheet({ id, onClose }: { id: string | null; onClos
                 </View>
                 <Text style={[T.sub, { marginTop: 4, color: owner?.rid === b.me.rid ? C.mint : C.sub }]}>{owner ? (owner.rid === b.me.rid ? 'On your team' : `Rostered by @${owner.display}${famLabel(owner.display)}`) : 'Available'}</Text>
               </View>
-              <Pressable onPress={onClose} hitSlop={12}><Text style={{ color: C.sub, fontSize: 22 }}>✕</Text></Pressable>
+              <Tap onPress={onClose} label="Close player sheet" hitSlop={12}><Text style={{ color: C.sub, fontSize: 22 }}>✕</Text></Tap>
             </View>
             <View style={{ flexDirection: 'row', backgroundColor: C.card, borderRadius: 14, paddingVertical: 12, borderWidth: 1, borderColor: C.border }}>
               {!b.isPast ? <Stat label={`Wk ${b.week} proj`} value={fmt(projOf(b, id))} color={C.mint} /> : null}
